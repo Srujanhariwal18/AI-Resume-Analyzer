@@ -3,8 +3,8 @@ import multer from "multer";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { extractText } from "../utils/extractText.js";
-import { analysisResultSchema } from "../schemas/analysisSchema.js";
+import { extractFileDetails, extractText } from "../utils/extractText.js";
+import { analysisResultSchema, compareDiffSchema } from "../schemas/analysisSchema.js";
 import Analysis from "../models/Analysis.js";
 
 const router = Router();
@@ -24,7 +24,7 @@ const upload = multer({
  * POST /api/extract-text
  *
  * Accepts a multipart upload with field name "resume".
- * Returns { text: string, fileName: string }.
+ * Returns { text: string, fileName: string, fileBase64: string, mimeType: string }.
  */
 router.post("/extract-text", upload.single("resume"), async (req, res) => {
   try {
@@ -32,10 +32,14 @@ router.post("/extract-text", upload.single("resume"), async (req, res) => {
       return res.status(400).json({ error: "No file uploaded. Send a file in the 'resume' field." });
     }
 
-    const text = await extractText(req.file);
-    return res.json({ text, fileName: req.file.originalname });
+    const details = await extractFileDetails(req.file);
+    return res.json({
+      text: details.text,
+      fileName: req.file.originalname,
+      fileBase64: details.fileBase64,
+      mimeType: details.mimeType,
+    });
   } catch (err) {
-    // multer limit error
     if (err.code === "LIMIT_FILE_SIZE") {
       return res.status(413).json({ error: "File is too large. Maximum size is 5 MB." });
     }
@@ -44,36 +48,47 @@ router.post("/extract-text", upload.single("resume"), async (req, res) => {
 });
 
 /**
- * POST /api/analyze
- *
- * Accepts { resumeText, resumeFileName, jobDescription } in the body.
- * Analyzes resume text using Gemini gemini-3.6-flash model, validates structure against Zod schema,
- * saves to MongoDB via Analysis model, and returns the saved document.
+ * Core helper function to run resume analysis via Gemini.
  */
-router.post("/analyze", async (req, res) => {
-  try {
-    const { resumeText, resumeFileName, jobDescription } = req.body || {};
+async function analyzeResumeCore({
+  resumeText,
+  resumeFileName,
+  jobDescription,
+  jobDescriptions = [],
+  fileBase64,
+  mimeType,
+}) {
+  // Normalize job descriptions list
+  let targetJobs = [];
+  if (Array.isArray(jobDescriptions) && jobDescriptions.length > 0) {
+    targetJobs = jobDescriptions.filter((j) => j && (typeof j === "string" ? j.trim() : j.description?.trim()));
+  } else if (jobDescription && jobDescription.trim()) {
+    targetJobs = [jobDescription.trim()];
+  }
 
-    if (!resumeText || !resumeFileName) {
-      return res.status(400).json({ error: "resumeText and resumeFileName are required." });
-    }
-
-    const systemPrompt = `You are an expert Applicant Tracking System (ATS) specialist and professional resume coach.
-Your task is to analyze the provided resume text and produce structured audit feedback.
+  const systemPrompt = `You are an expert Applicant Tracking System (ATS) specialist and professional resume coach.
+Your task is to analyze the provided resume (and visual layout if PDF attachment is present) and produce structured audit feedback.
 
 Perform the following evaluations:
 1. ATS Structural Audit: Flag multi-column tables, text embedded in images, missing standard section headers (e.g., Work Experience, Education, Skills), or formatting that hinders ATS parsing readability.
-2. Formatting Issues Audit: Identify visual layout or styling inconsistencies separate from ATS parsing issues (e.g., inconsistent bullet point styles, font inconsistencies, irregular date formats).
+2. Formatting Issues Audit: Identify visual layout, spacing, column formatting, or styling inconsistencies (evaluate visual layout if PDF document is provided).
 3. Metric / Quantification Audit: Identify weak or unquantified bullet points in experience and rewrite them with strong action verbs and metric improvements. For each, output:
    - "original": the exact or representative original bullet text
    - "suggested": rewritten bullet incorporating strong action verbs and quantified impact
    - "reason": explanation of why this change improves the bullet
 4. Strengths: Identify key highlights, strong achievements, or well-structured sections of the candidate's resume.
 5. Job Match Analysis:
-   - If a job description is provided, perform SEMANTIC skill matching (e.g. "React.js" satisfies "Frontend Frameworks", not just exact keyword matching).
-   - Score matchScore, hardSkillsScore, softSkillsScore, and experienceScore as integers from 0 to 100.
-   - List matchedSkills and missingSkills arrays.
-   - If no job description is provided, set "jobMatch" to null.
+   - If one or more job descriptions are provided, perform SEMANTIC skill matching for EACH target job description.
+   - For each job description, produce an object with:
+     - "title": short label or role name (e.g. "Role 1: Frontend Developer", or custom role name)
+     - "matchScore": integer 0-100
+     - "hardSkillsScore": integer 0-100
+     - "softSkillsScore": integer 0-100
+     - "experienceScore": integer 0-100
+     - "matchedSkills": array of matched skill strings
+     - "missingSkills": array of missing skill strings
+   - Also set "jobMatch" to the first job's match object for backwards compatibility.
+   - If no job descriptions are provided, set "jobMatch" and "jobMatches" to null.
 
 CRITICAL REQUIREMENT: Respond ONLY with a single valid raw JSON object. Do not include markdown code fences (no \`\`\`json or \`\`\`), no introductory text, and no commentary.
 
@@ -90,64 +105,248 @@ Required JSON Structure:
     }
   ],
   "strengths": ["string"],
-  "jobMatch": ${jobDescription ? `{
+  "jobMatch": ${targetJobs.length > 0 ? `{
+    "title": "string",
     "matchScore": <number 0-100>,
     "hardSkillsScore": <number 0-100>,
     "softSkillsScore": <number 0-100>,
     "experienceScore": <number 0-100>,
     "matchedSkills": ["string"],
     "missingSkills": ["string"]
-  }` : `null`}
+  }` : `null`},
+  "jobMatches": ${targetJobs.length > 0 ? `[
+    {
+      "title": "string",
+      "matchScore": <number 0-100>,
+      "hardSkillsScore": <number 0-100>,
+      "softSkillsScore": <number 0-100>,
+      "experienceScore": <number 0-100>,
+      "matchedSkills": ["string"],
+      "missingSkills": ["string"]
+    }
+  ]` : `null`}
 }`;
 
-    let userPrompt = `Resume File Name: ${resumeFileName}\n\nResume Text:\n${resumeText}`;
-    if (jobDescription && jobDescription.trim()) {
-      userPrompt += `\n\nTarget Job Description:\n${jobDescription}`;
+  let userPrompt = `Resume File Name: ${resumeFileName}\n\nResume Text:\n${resumeText || "(See attached PDF for full resume document)"}`;
+  if (targetJobs.length > 0) {
+    userPrompt += `\n\nTarget Job Descriptions (${targetJobs.length}):\n`;
+    targetJobs.forEach((job, index) => {
+      const text = typeof job === "string" ? job : job.description || "";
+      const label = typeof job === "object" && job.title ? job.title : `Role ${index + 1}`;
+      userPrompt += `\n--- Target Job ${index + 1} (${label}) ---\n${text}\n`;
+    });
+  }
+
+  const fullPrompt = `${systemPrompt}\n\nDo not include any text before or after the JSON object.\n\n${userPrompt}`;
+
+  const contentParts = [];
+  // Multimodal PDF analysis support: if PDF base64 is provided, attach inline PDF data
+  if (mimeType === "application/pdf" && fileBase64) {
+    contentParts.push({
+      inlineData: {
+        data: fileBase64,
+        mimeType: "application/pdf",
+      },
+    });
+  }
+  contentParts.push(fullPrompt);
+
+  const result = await model.generateContent(contentParts);
+  const rawText = result.response.text();
+
+  const cleanedText = rawText
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  let parsedData;
+  try {
+    parsedData = JSON.parse(cleanedText);
+  } catch (parseErr) {
+    throw new Error("AI returned an unexpected format. Please try again.");
+  }
+
+  const validatedData = analysisResultSchema.parse(parsedData);
+
+  // If jobMatches returned but jobMatch is empty, sync jobMatch = jobMatches[0]
+  if (validatedData.jobMatches && validatedData.jobMatches.length > 0 && !validatedData.jobMatch) {
+    validatedData.jobMatch = validatedData.jobMatches[0];
+  }
+
+  const mainJobDescStr = targetJobs.map((j) => (typeof j === "string" ? j : j.description)).join("\n---\n");
+
+  const analysisDoc = new Analysis({
+    resumeFileName,
+    resumeText: resumeText || "",
+    jobDescription: mainJobDescStr || "",
+    ...validatedData,
+  });
+
+  const savedAnalysis = await analysisDoc.save();
+  return savedAnalysis;
+}
+
+/**
+ * POST /api/analyze
+ *
+ * Accepts { resumeText, resumeFileName, jobDescription, jobDescriptions, fileBase64, mimeType }
+ */
+router.post("/analyze", async (req, res) => {
+  try {
+    const { resumeText, resumeFileName, jobDescription, jobDescriptions, fileBase64, mimeType } = req.body || {};
+
+    if (!resumeFileName || (!resumeText && !fileBase64)) {
+      return res.status(400).json({ error: "resumeFileName and resume text or file data are required." });
     }
 
-    const fullPrompt = `${systemPrompt}\n\nDo not include any text before or after the JSON object.\n\n${userPrompt}`;
-    const result = await model.generateContent(fullPrompt);
-    const rawText = result.response.text();
-
-    // Strip markdown code fences if present
-    const cleanedText = rawText
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/i, "")
-      .trim();
-
-    let parsedData;
-    try {
-      parsedData = JSON.parse(cleanedText);
-    } catch (parseErr) {
-      return res.status(502).json({ error: "AI returned an unexpected format. Please try again." });
-    }
-
-    // Validate using Zod schema
-    const validatedData = analysisResultSchema.parse(parsedData);
-
-    // Save to MongoDB
-    const analysisDoc = new Analysis({
-      resumeFileName,
+    const savedAnalysis = await analyzeResumeCore({
       resumeText,
-      jobDescription: jobDescription || "",
-      ...validatedData,
+      resumeFileName,
+      jobDescription,
+      jobDescriptions,
+      fileBase64,
+      mimeType,
     });
 
-    const savedAnalysis = await analysisDoc.save();
     return res.json(savedAnalysis);
   } catch (err) {
     if (err instanceof z.ZodError || err?.name === "ZodError") {
-      return res.status(502).json({ error: "AI returned an unexpected format. Please try again." });
+      return res.status(502).json({ error: "AI returned an unexpected structure. Please try again." });
     }
     return res.status(500).json({ error: err?.message || "An unexpected error occurred during resume analysis." });
   }
 });
 
 /**
- * GET /api/history
+ * POST /api/compare
  *
- * Returns the 20 most recent Analysis documents, sorted newest first,
- * selecting only resumeFileName, overallScore, createdAt, and jobMatch.matchScore.
+ * Accepts two resume versions and optional job description.
+ * Returns both full analyses plus a detailed diff summary.
+ */
+router.post("/compare", async (req, res) => {
+  try {
+    const {
+      resume1,
+      resume2,
+      jobDescription,
+      // fallback body params:
+      resumeText1,
+      resumeFileName1,
+      fileBase64_1,
+      mimeType1,
+      resumeText2,
+      resumeFileName2,
+      fileBase64_2,
+      mimeType2,
+    } = req.body || {};
+
+    const r1 = resume1 || {
+      resumeText: resumeText1,
+      resumeFileName: resumeFileName1 || "Resume_Version_1.pdf",
+      fileBase64: fileBase64_1,
+      mimeType: mimeType1,
+    };
+
+    const r2 = resume2 || {
+      resumeText: resumeText2,
+      resumeFileName: resumeFileName2 || "Resume_Version_2.pdf",
+      fileBase64: fileBase64_2,
+      mimeType: mimeType2,
+    };
+
+    if (!r1.resumeFileName || (!r1.resumeText && !r1.fileBase64)) {
+      return res.status(400).json({ error: "Resume 1 content and filename are required for comparison." });
+    }
+    if (!r2.resumeFileName || (!r2.resumeText && !r2.fileBase64)) {
+      return res.status(400).json({ error: "Resume 2 content and filename are required for comparison." });
+    }
+
+    // Run both analyses concurrently
+    const [analysis1, analysis2] = await Promise.all([
+      analyzeResumeCore({
+        resumeText: r1.resumeText,
+        resumeFileName: r1.resumeFileName,
+        fileBase64: r1.fileBase64,
+        mimeType: r1.mimeType,
+        jobDescription,
+      }),
+      analyzeResumeCore({
+        resumeText: r2.resumeText,
+        resumeFileName: r2.resumeFileName,
+        fileBase64: r2.fileBase64,
+        mimeType: r2.mimeType,
+        jobDescription,
+      }),
+    ]);
+
+    // Perform AI diff comparison
+    const comparePrompt = `You are an expert resume coach. Compare these two versions of a candidate's resume:
+
+VERSION 1 (${analysis1.resumeFileName}):
+- Overall Score: ${analysis1.overallScore}/100
+- Strengths: ${JSON.stringify(analysis1.strengths)}
+- ATS Warnings: ${JSON.stringify(analysis1.atsWarnings)}
+- Formatting Issues: ${JSON.stringify(analysis1.formattingIssues)}
+
+VERSION 2 (${analysis2.resumeFileName}):
+- Overall Score: ${analysis2.overallScore}/100
+- Strengths: ${JSON.stringify(analysis2.strengths)}
+- ATS Warnings: ${JSON.stringify(analysis2.atsWarnings)}
+- Formatting Issues: ${JSON.stringify(analysis2.formattingIssues)}
+
+Compare Version 2 against Version 1. Highlight what improved, what regressed or lost impact, and write a summary paragraph.
+
+CRITICAL REQUIREMENT: Respond ONLY with a raw valid JSON object without markdown code fences.
+
+Required JSON Structure:
+{
+  "scoreDiff": ${analysis2.overallScore - analysis1.overallScore},
+  "improvements": ["string describing specific improvement in V2 over V1"],
+  "regressions": ["string describing specific regression or item that worsened in V2"],
+  "summary": "overall summary paragraph comparing V1 and V2"
+}`;
+
+    const diffResult = await model.generateContent(comparePrompt);
+    const rawDiffText = diffResult.response.text();
+    const cleanedDiff = rawDiffText
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    let parsedDiff;
+    try {
+      parsedDiff = JSON.parse(cleanedDiff);
+    } catch (_e) {
+      parsedDiff = {
+        scoreDiff: analysis2.overallScore - analysis1.overallScore,
+        improvements: [
+          analysis2.overallScore >= analysis1.overallScore
+            ? "Overall resume score improved in Version 2."
+            : "Updated experience bullets and formatting.",
+        ],
+        regressions: [
+          analysis2.overallScore < analysis1.overallScore
+            ? "Overall score decreased in Version 2."
+            : "No major regressions detected.",
+        ],
+        summary: `Version 2 scored ${analysis2.overallScore}/100 compared to Version 1's score of ${analysis1.overallScore}/100.`,
+      };
+    }
+
+    const validatedDiff = compareDiffSchema.parse(parsedDiff);
+
+    return res.json({
+      analysis1,
+      analysis2,
+      comparison: validatedDiff,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || "Failed to compare resume versions." });
+  }
+});
+
+/**
+ * GET /api/history
  */
 router.get("/history", async (_req, res) => {
   try {
@@ -164,8 +363,6 @@ router.get("/history", async (_req, res) => {
 
 /**
  * GET /api/history/:id
- *
- * Returns the full Analysis document by id, or a 404 if not found, or a 400 if the id is invalid.
  */
 router.get("/history/:id", async (req, res) => {
   try {
@@ -187,5 +384,3 @@ router.get("/history/:id", async (req, res) => {
 });
 
 export default router;
-
-

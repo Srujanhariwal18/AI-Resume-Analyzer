@@ -7,6 +7,7 @@ export const bulletImprovementSchema = z.object({
 });
 
 export const jobMatchSchema = z.object({
+  title: z.string().optional(),
   matchScore: z.number().min(0).max(100),
   hardSkillsScore: z.number().min(0).max(100),
   softSkillsScore: z.number().min(0).max(100),
@@ -21,5 +22,14 @@ export const analysisResultSchema = z.object({
   formattingIssues: z.array(z.string()),
   bulletImprovements: z.array(bulletImprovementSchema),
   strengths: z.array(z.string()),
-  jobMatch: jobMatchSchema.nullable(),
+  jobMatch: jobMatchSchema.nullable().optional(),
+  jobMatches: z.array(jobMatchSchema).optional().nullable(),
 });
+
+export const compareDiffSchema = z.object({
+  scoreDiff: z.number(),
+  improvements: z.array(z.string()),
+  regressions: z.array(z.string()),
+  summary: z.string(),
+});
+

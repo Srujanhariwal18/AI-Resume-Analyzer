@@ -19,6 +19,7 @@ const analysisSchema = new mongoose.Schema({
   bulletImprovements: [bulletImprovementSchema],
   strengths: [String],
   jobMatch: {
+    title: String,
     matchScore: Number,
     hardSkillsScore: Number,
     softSkillsScore: Number,
@@ -26,6 +27,17 @@ const analysisSchema = new mongoose.Schema({
     matchedSkills: [String],
     missingSkills: [String],
   },
+  jobMatches: [
+    {
+      title: String,
+      matchScore: Number,
+      hardSkillsScore: Number,
+      softSkillsScore: Number,
+      experienceScore: Number,
+      matchedSkills: [String],
+      missingSkills: [String],
+    },
+  ],
   createdAt: { type: Date, default: Date.now },
 });
 

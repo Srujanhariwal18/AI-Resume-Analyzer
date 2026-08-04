@@ -1,7 +1,7 @@
 const API_BASE = "http://localhost:5000/api";
 
 /**
- * Upload resume file to extract text
+ * Upload resume file to extract text and details (including base64 for multimodal PDF analysis)
  */
 export async function extractText(file) {
   const formData = new FormData();
@@ -20,9 +20,16 @@ export async function extractText(file) {
 }
 
 /**
- * Submit resume text & job description for analysis
+ * Submit resume text & job description(s) for analysis
  */
-export async function analyzeResume({ resumeText, resumeFileName, jobDescription }) {
+export async function analyzeResume({
+  resumeText,
+  resumeFileName,
+  jobDescription,
+  jobDescriptions,
+  fileBase64,
+  mimeType,
+}) {
   const res = await fetch(`${API_BASE}/analyze`, {
     method: "POST",
     headers: {
@@ -32,12 +39,38 @@ export async function analyzeResume({ resumeText, resumeFileName, jobDescription
       resumeText,
       resumeFileName,
       jobDescription,
+      jobDescriptions,
+      fileBase64,
+      mimeType,
     }),
   });
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || "Failed to analyze resume.");
+  }
+  return data;
+}
+
+/**
+ * Submit two resume versions for side-by-side comparison
+ */
+export async function compareResumes({ resume1, resume2, jobDescription }) {
+  const res = await fetch(`${API_BASE}/compare`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      resume1,
+      resume2,
+      jobDescription,
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || "Failed to compare resume versions.");
   }
   return data;
 }

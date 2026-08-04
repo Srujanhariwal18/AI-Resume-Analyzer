@@ -12,17 +12,24 @@ const DOCX_MIME =
  * @returns {Promise<string>} Extracted plain text.
  * @throws {Error} If the file type is not PDF or DOCX.
  */
-export async function extractText(file) {
+export async function extractFileDetails(file) {
   const { mimetype, buffer, originalname } = file;
+  const fileBase64 = buffer ? buffer.toString("base64") : "";
 
   if (mimetype === "application/pdf") {
-    const data = await pdf(buffer);
-    return data.text;
+    let text = "";
+    try {
+      const data = await pdf(buffer);
+      text = data.text || "";
+    } catch (_err) {
+      text = "";
+    }
+    return { text, fileBase64, mimeType: mimetype, originalname };
   }
 
   if (mimetype === DOCX_MIME) {
     const result = await mammoth.extractRawText({ buffer });
-    return result.value;
+    return { text: result.value || "", fileBase64, mimeType: mimetype, originalname };
   }
 
   throw new Error(
@@ -30,3 +37,9 @@ export async function extractText(file) {
       "Please upload a PDF (.pdf) or Word document (.docx)."
   );
 }
+
+export async function extractText(file) {
+  const details = await extractFileDetails(file);
+  return details.text;
+}
+
