@@ -13,8 +13,9 @@ import analysisRoutes from "./routes/analysis.js";
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Middleware
-app.use(cors());
+const allowedOrigin = process.env.CLIENT_URL || "http://localhost:5173";
+console.log("CORS allowed origin:", allowedOrigin);
+app.use(cors({ origin: allowedOrigin }));
 app.use(express.json({ limit: "10mb" }));
 
 // Health check

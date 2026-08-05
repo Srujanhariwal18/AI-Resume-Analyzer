@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 /**
  * Upload resume file to extract text and details (including base64 for multimodal PDF analysis)
@@ -7,7 +7,7 @@ export async function extractText(file) {
   const formData = new FormData();
   formData.append("resume", file);
 
-  const res = await fetch(`${API_BASE}/extract-text`, {
+  const res = await fetch(`${BASE_URL}/extract-text`, {
     method: "POST",
     body: formData,
   });
@@ -30,7 +30,7 @@ export async function analyzeResume({
   fileBase64,
   mimeType,
 }) {
-  const res = await fetch(`${API_BASE}/analyze`, {
+  const res = await fetch(`${BASE_URL}/analyze`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -56,7 +56,7 @@ export async function analyzeResume({
  * Submit two resume versions for side-by-side comparison
  */
 export async function compareResumes({ resume1, resume2, jobDescription }) {
-  const res = await fetch(`${API_BASE}/compare`, {
+  const res = await fetch(`${BASE_URL}/compare`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -79,7 +79,7 @@ export async function compareResumes({ resume1, resume2, jobDescription }) {
  * Fetch 20 most recent analysis history records
  */
 export async function getHistory() {
-  const res = await fetch(`${API_BASE}/history`);
+  const res = await fetch(`${BASE_URL}/history`);
   const data = await res.json().catch(() => ([]));
   if (!res.ok) {
     throw new Error(data.error || "Failed to fetch history.");
@@ -91,7 +91,7 @@ export async function getHistory() {
  * Fetch single full analysis document by ID
  */
 export async function getAnalysisById(id) {
-  const res = await fetch(`${API_BASE}/history/${id}`);
+  const res = await fetch(`${BASE_URL}/history/${id}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || "Failed to fetch analysis details.");
