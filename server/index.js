@@ -11,12 +11,14 @@ const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error("Origin is not allowed by CORS."));
-  },
-}));
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error("Origin is not allowed by CORS."));
+    },
+  })
+);
 app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (_req, res) => {
@@ -29,14 +31,22 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api", analysisRoutes);
 
-async function start() {
+async function connectDatabase() {
   try {
     await connectDB();
-    app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
   } catch (error) {
-    console.error(`Server did not start: ${error.message}`);
-    process.exit(1);
+    console.error(`MongoDB unavailable: ${error.message}`);
   }
 }
 
-start();
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+  connectDatabase();
+});
+
+// Recover automatically from a temporary MongoDB/Atlas network outage.
+setInterval(() => {
+  if (!databaseStatus().connected) {
+    connectDatabase();
+  }
+}, 30_000).unref();

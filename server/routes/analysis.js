@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import { extractFileDetails, extractText } from "../utils/extractText.js";
 import { analysisResultSchema, compareDiffSchema } from "../schemas/analysisSchema.js";
 import Analysis from "../models/Analysis.js";
+import { ensureDatabase } from "../db.js";
 
 const router = Router();
 function getModel() {
@@ -67,6 +68,8 @@ async function analyzeResumeCore({
   fileBase64,
   mimeType,
 }) {
+  ensureDatabase();
+
   // Normalize job descriptions list
   let targetJobs = [];
   if (Array.isArray(jobDescriptions) && jobDescriptions.length > 0) {
@@ -222,11 +225,6 @@ router.post("/analyze", async (req, res) => {
     if (err instanceof z.ZodError || err?.name === "ZodError") {
       return res.status(502).json({ error: "AI returned an unexpected structure. Please try again." });
     }
-    const message = err?.message || "An unexpected error occurred during resume analysis.";
-    const status =
-      err?.statusCode ||
-      (/api key|authentication|permission|model/i.test(message) ? 502 : 500);
-    return res.status(status).json({ error: message });
   }
 });
 
