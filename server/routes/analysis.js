@@ -19,7 +19,7 @@ function getModel() {
 
   const genAI = new GoogleGenerativeAI(apiKey);
   return genAI.getGenerativeModel({
-    model: process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash",
+
     generationConfig: { temperature: 0.2 },
   });
 }
@@ -225,9 +225,6 @@ router.post("/analyze", async (req, res) => {
     if (err instanceof z.ZodError || err?.name === "ZodError") {
       return res.status(502).json({ error: "AI returned an unexpected structure. Please try again." });
     }
-    return res
-      .status(err?.statusCode || 500)
-      .json({ error: err?.message || "An unexpected error occurred during resume analysis." });
   }
 });
 
