@@ -8,11 +8,20 @@ import { analysisResultSchema, compareDiffSchema } from "../schemas/analysisSche
 import Analysis from "../models/Analysis.js";
 
 const router = Router();
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({
-  model: "gemini-3.6-flash",
-  generationConfig: { temperature: 0.2 },
-});
+function getModel() {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    const error = new Error("GEMINI_API_KEY is required to analyze resumes.");
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const genAI = new GoogleGenerativeAI(apiKey);
+  return genAI.getGenerativeModel({
+    model: process.env.GEMINI_MODEL?.trim() || "gemini-1.5-flash",
+    generationConfig: { temperature: 0.2 },
+  });
+}
 
 // multer: keep file in memory, reject anything over 5 MB
 const upload = multer({
@@ -151,7 +160,7 @@ Required JSON Structure:
   }
   contentParts.push(fullPrompt);
 
-  const result = await model.generateContent(contentParts);
+  const result = await getModel().generateContent(contentParts);
   const rawText = result.response.text();
 
   const cleanedText = rawText
@@ -306,7 +315,7 @@ Required JSON Structure:
   "summary": "overall summary paragraph comparing V1 and V2"
 }`;
 
-    const diffResult = await model.generateContent(comparePrompt);
+    const diffResult = await getModel().generateContent(comparePrompt);
     const rawDiffText = diffResult.response.text();
     const cleanedDiff = rawDiffText
       .replace(/^```(?:json)?\s*/i, "")
