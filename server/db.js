@@ -9,6 +9,7 @@ try {
 import mongoose from "mongoose";
 
 let connectionPromise = null;
+let mongoMemoryServer = null;
 
 export function isDatabaseConnected() {
   return mongoose.connection.readyState === 1;
@@ -32,32 +33,58 @@ export async function connectDB() {
   }
 
   const uri = process.env.MONGODB_URI?.trim();
-  if (!uri) {
-    throw new Error("MONGODB_URI is required. Add a valid MongoDB connection string to server/.env.");
-  }
+  const isProd = process.env.NODE_ENV === "production";
 
   mongoose.set("strictQuery", true);
 
-  connectionPromise = mongoose
-    .connect(uri, {
-      serverSelectionTimeoutMS: 10_000,
-      connectTimeoutMS: 10_000,
-    })
-    .then((connection) => {
-      console.log(`✅ MongoDB connected to ${connection.connection.host}/${connection.connection.name}`);
-      return connection;
-    })
-    .catch((error) => {
-      connectionPromise = null;
-      throw new Error(`MongoDB connection failed: ${error.message}`);
-    });
+  if (uri) {
+    try {
+      connectionPromise = mongoose
+        .connect(uri, {
+          serverSelectionTimeoutMS: 10_000,
+          connectTimeoutMS: 10_000,
+        })
+        .then((connection) => {
+          console.log(`✅ MongoDB connected to ${connection.connection.host}/${connection.connection.name}`);
+          return connection;
+        });
 
-  return connectionPromise;
+      return await connectionPromise;
+    } catch (error) {
+      connectionPromise = null;
+      if (isProd) {
+        throw new Error(`MongoDB connection failed: ${error.message}`);
+      }
+      console.warn(`⚠️ MongoDB Atlas connection failed (${error.message}). Falling back to In-Memory MongoDB for local development...`);
+    }
+  }
+
+  if (isProd) {
+    throw new Error("MONGODB_URI is required in production. Add a valid MongoDB connection string to your environment variables.");
+  }
+
+  try {
+    const { MongoMemoryServer } = await import("mongodb-memory-server");
+    mongoMemoryServer = await MongoMemoryServer.create();
+    const memoryUri = mongoMemoryServer.getUri();
+    connectionPromise = mongoose.connect(memoryUri).then((connection) => {
+      console.log(`✅ Standalone In-Memory MongoDB running & connected at: ${memoryUri}`);
+      return connection;
+    });
+    return await connectionPromise;
+  } catch (memErr) {
+    connectionPromise = null;
+    throw new Error(`Failed to initialize MongoDB: ${memErr.message}`);
+  }
 }
 
 export async function disconnectDB() {
   connectionPromise = null;
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
+  }
+  if (mongoMemoryServer) {
+    await mongoMemoryServer.stop();
+    mongoMemoryServer = null;
   }
 }
