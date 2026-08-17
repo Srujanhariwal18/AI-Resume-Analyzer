@@ -18,7 +18,7 @@ function getModel() {
 
   const genAI = new GoogleGenerativeAI(apiKey);
   return genAI.getGenerativeModel({
-    model: process.env.GEMINI_MODEL?.trim() || "gemini-1.5-flash",
+    model: process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash",
     generationConfig: { temperature: 0.2 },
   });
 }
@@ -222,7 +222,11 @@ router.post("/analyze", async (req, res) => {
     if (err instanceof z.ZodError || err?.name === "ZodError") {
       return res.status(502).json({ error: "AI returned an unexpected structure. Please try again." });
     }
-    return res.status(500).json({ error: err?.message || "An unexpected error occurred during resume analysis." });
+    const message = err?.message || "An unexpected error occurred during resume analysis.";
+    const status =
+      err?.statusCode ||
+      (/api key|authentication|permission|model/i.test(message) ? 502 : 500);
+    return res.status(status).json({ error: message });
   }
 });
 
