@@ -106,9 +106,12 @@ export default function App() {
         jobDescriptions: filledJobs.length > 0 ? filledJobs : undefined,
         // Backwards compat: single job match
         jobDescription: filledJobs.length === 1 ? filledJobs[0].description : undefined,
-        // Multimodal PDF: send base64 inline data
-        fileBase64: fileMimeType === "application/pdf" ? fileBase64 : undefined,
-        mimeType: fileMimeType === "application/pdf" ? fileMimeType : undefined,
+        // Prefer extracted text: it avoids re-sending a large PDF in the JSON request.
+        // Keep PDF data only as a fallback when no text could be extracted.
+        fileBase64:
+          !resumeText && fileMimeType === "application/pdf" ? fileBase64 : undefined,
+        mimeType:
+          !resumeText && fileMimeType === "application/pdf" ? fileMimeType : undefined,
       });
       setResult(resData);
       setHistoryKey((prev) => prev + 1);
