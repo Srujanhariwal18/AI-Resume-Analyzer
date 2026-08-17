@@ -1,54 +1,55 @@
-import "dotenv/config";
 import mongoose from "mongoose";
 
-let mongoMemoryServer = null;
+let connectionPromise = null;
 
-export async function connectDB() {
-  const uri = process.env.MONGODB_URI;
-  const isProd = process.env.NODE_ENV === "production";
-
-  if (uri && uri.trim() !== "") {
-    try {
-      await mongoose.connect(uri);
-      console.log("✅ MongoDB connected via MONGODB_URI.");
-      return;
-    } catch (err) {
-      console.error("❌ MongoDB URI connection failed:", err.message);
-      if (isProd) {
-        console.error(
-          "🔴 In production, a valid MONGODB_URI is required. " +
-          "Set it in your Render environment variables and ensure " +
-          "your IP is whitelisted in MongoDB Atlas Network Access."
-        );
-        return; // Don't crash the server — endpoints needing DB will handle errors individually
-      }
-    }
-  }
-
-  // Fallback to in-memory MongoDB — DEVELOPMENT ONLY
-  if (isProd) {
-    console.warn(
-      "⚠️  No MONGODB_URI set in production. History features will not persist. " +
-      "Add MONGODB_URI to your Render environment variables."
-    );
-    return;
-  }
-
-  try {
-    const { MongoMemoryServer } = await import("mongodb-memory-server");
-    mongoMemoryServer = await MongoMemoryServer.create();
-    const memoryUri = mongoMemoryServer.getUri();
-    await mongoose.connect(memoryUri);
-    console.log("✅ Standalone In-Memory MongoDB running & connected at:", memoryUri);
-  } catch (err) {
-    console.warn("⚠️  Could not start MongoMemoryServer:", err.message);
-  }
+export function isDatabaseConnected() {
+  return mongoose.connection.readyState === 1;
 }
 
+export function databaseStatus() {
+  return {
+    connected: isDatabaseConnected(),
+    state: mongoose.connection.readyState,
+    database: mongoose.connection.name || null,
+  };
+}
+
+export async function connectDB() {
+  if (isDatabaseConnected()) {
+    return mongoose.connection;
+  }
+
+  if (connectionPromise) {
+    return connectionPromise;
+  }
+
+  const uri = process.env.MONGODB_URI?.trim();
+  if (!uri) {
+    throw new Error("MONGODB_URI is required. Add a valid MongoDB connection string to server/.env.");
+  }
+
+  mongoose.set("strictQuery", true);
+
+  connectionPromise = mongoose
+    .connect(uri, {
+      serverSelectionTimeoutMS: 10_000,
+      connectTimeoutMS: 10_000,
+    })
+    .then((connection) => {
+      console.log(`✅ MongoDB connected to ${connection.connection.host}/${connection.connection.name}`);
+      return connection;
+    })
+    .catch((error) => {
+      connectionPromise = null;
+      throw new Error(`MongoDB connection failed: ${error.message}`);
+    });
+
+  return connectionPromise;
+}
 
 export async function disconnectDB() {
-  await mongoose.disconnect();
-  if (mongoMemoryServer) {
-    await mongoMemoryServer.stop();
+  connectionPromise = null;
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
   }
 }
