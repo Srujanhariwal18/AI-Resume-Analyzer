@@ -41,26 +41,22 @@ export default function History({ onSelect, refreshTrigger }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    let isMounted = true;
+  const fetchHistory = () => {
     setLoading(true);
     setError(null);
     getHistory()
       .then((data) => {
-        if (isMounted) {
-          setHistory(data);
-          setLoading(false);
-        }
+        setHistory(data);
+        setLoading(false);
       })
       .catch((err) => {
-        if (isMounted) {
-          setError(err.message);
-          setLoading(false);
-        }
+        setError(err.message);
+        setLoading(false);
       });
-    return () => {
-      isMounted = false;
-    };
+  };
+
+  useEffect(() => {
+    fetchHistory();
   }, [refreshTrigger]);
 
   if (loading) {
@@ -73,8 +69,15 @@ export default function History({ onSelect, refreshTrigger }) {
 
   if (error) {
     return (
-      <div className="glass-card rounded-2xl p-6 text-center text-xs text-rose-400">
-        {error}
+      <div className="glass-card rounded-2xl p-6 text-center space-y-3">
+        <p className="text-xs text-rose-400 font-display">{error}</p>
+        <button
+          type="button"
+          onClick={fetchHistory}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy-800 hover:bg-violet-600/30 text-violet-300 text-xs font-semibold border border-navy-700 hover:border-violet-500/50 transition-all cursor-pointer"
+        >
+          Retry Connection
+        </button>
       </div>
     );
   }

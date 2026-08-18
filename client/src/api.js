@@ -1,8 +1,46 @@
-const BASE_URL =
-  import.meta.env.VITE_API_URL &&
-  !import.meta.env.VITE_API_URL.includes("your-backend-url.onrender.com")
-    ? import.meta.env.VITE_API_URL
-    : "/api";
+function getBaseUrl() {
+  const envUrl = import.meta.env.VITE_API_URL?.trim();
+
+  // If not configured or default placeholder, fallback to relative /api
+  if (!envUrl || envUrl.includes("your-backend-url.onrender.com")) {
+    return "/api";
+  }
+
+  // Remove trailing slashes
+  let cleanUrl = envUrl.replace(/\/+$/, "");
+
+  // Auto-append /api if missing
+  if (!cleanUrl.endsWith("/api")) {
+    cleanUrl = `${cleanUrl}/api`;
+  }
+
+  return cleanUrl;
+}
+
+export const BASE_URL = getBaseUrl();
+
+/**
+ * Helper to execute fetch with network error and cold-start detection
+ */
+async function safeFetch(endpoint, options = {}) {
+  const url = `${BASE_URL}${endpoint}`;
+  try {
+    const res = await fetch(url, options);
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      throw new Error(data.error || `Server responded with status ${res.status}`);
+    }
+    return data;
+  } catch (err) {
+    if (err.name === "TypeError" && err.message.toLowerCase().includes("fetch")) {
+      throw new Error(
+        "Unable to connect to the backend server. If using Render free tier, the backend may take ~50s to wake up from cold sleep. Please wait a few seconds and try again."
+      );
+    }
+    throw err;
+  }
+}
 
 /**
  * Upload resume file to extract text and details (including base64 for multimodal PDF analysis)
@@ -11,16 +49,10 @@ export async function extractText(file) {
   const formData = new FormData();
   formData.append("resume", file);
 
-  const res = await fetch(`${BASE_URL}/extract-text`, {
+  return safeFetch("/extract-text", {
     method: "POST",
     body: formData,
   });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || "Failed to extract text from resume.");
-  }
-  return data;
 }
 
 /**
@@ -34,7 +66,7 @@ export async function analyzeResume({
   fileBase64,
   mimeType,
 }) {
-  const res = await fetch(`${BASE_URL}/analyze`, {
+  return safeFetch("/analyze", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -48,19 +80,13 @@ export async function analyzeResume({
       mimeType,
     }),
   });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || "Failed to analyze resume.");
-  }
-  return data;
 }
 
 /**
  * Submit two resume versions for side-by-side comparison
  */
 export async function compareResumes({ resume1, resume2, jobDescription }) {
-  const res = await fetch(`${BASE_URL}/compare`, {
+  return safeFetch("/compare", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -71,34 +97,20 @@ export async function compareResumes({ resume1, resume2, jobDescription }) {
       jobDescription,
     }),
   });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || "Failed to compare resume versions.");
-  }
-  return data;
 }
 
 /**
  * Fetch 20 most recent analysis history records
  */
 export async function getHistory() {
-  const res = await fetch(`${BASE_URL}/history`);
-  const data = await res.json().catch(() => ([]));
-  if (!res.ok) {
-    throw new Error(data.error || "Failed to fetch history.");
-  }
-  return data;
+  const data = await safeFetch("/history");
+  return Array.isArray(data) ? data : [];
 }
 
 /**
  * Fetch single full analysis document by ID
  */
 export async function getAnalysisById(id) {
-  const res = await fetch(`${BASE_URL}/history/${id}`);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || "Failed to fetch analysis details.");
-  }
-  return data;
+  return safeFetch(`/history/${id}`);
 }
+
