@@ -22,23 +22,31 @@ export const BASE_URL = getBaseUrl();
 /**
  * Helper to execute fetch with network error and cold-start detection
  */
-async function safeFetch(endpoint, options = {}) {
+async function safeFetch(endpoint, options = {}, timeoutMs = 100_000) {
   const url = `${BASE_URL}${endpoint}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
-    const res = await fetch(url, options);
-    const data = await res.json().catch(() => ({}));
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    const data = res.status === 204 ? null : await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      throw new Error(data.error || `Server responded with status ${res.status}`);
+      throw new Error(data?.error || `Server responded with status ${res.status}`);
     }
     return data;
   } catch (err) {
+    if (err.name === "AbortError") {
+      throw new Error("The analysis took too long. Please try a shorter resume or job description.");
+    }
     if (err.name === "TypeError" && err.message.toLowerCase().includes("fetch")) {
       throw new Error(
         "Unable to connect to the backend server. If using Render free tier, the backend may take ~50s to wake up from cold sleep. Please wait a few seconds and try again."
       );
     }
     throw err;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

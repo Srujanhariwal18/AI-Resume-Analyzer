@@ -19,9 +19,25 @@ function getModel() {
 
   const genAI = new GoogleGenerativeAI(apiKey);
   return genAI.getGenerativeModel({
-
-    generationConfig: { temperature: 0.2 },
+    model: process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash",
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: "application/json",
+    },
   });
+}
+
+function withTimeout(promise, timeoutMs = 90_000) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error("Analysis timed out. Please try again with a shorter resume or job description.");
+      error.statusCode = 504;
+      reject(error);
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 // multer: keep file in memory, reject anything over 5 MB
@@ -163,7 +179,7 @@ Required JSON Structure:
   }
   contentParts.push(fullPrompt);
 
-  const result = await getModel().generateContent(contentParts);
+  const result = await withTimeout(getModel().generateContent(contentParts));
   const rawText = result.response.text();
 
   const cleanedText = rawText
@@ -225,6 +241,9 @@ router.post("/analyze", async (req, res) => {
     if (err instanceof z.ZodError || err?.name === "ZodError") {
       return res.status(502).json({ error: "AI returned an unexpected structure. Please try again." });
     }
+    return res
+      .status(err?.statusCode || 500)
+      .json({ error: err?.message || "Failed to analyze the resume." });
   }
 });
 
@@ -369,6 +388,28 @@ router.get("/history", async (_req, res) => {
     return res.json(history);
   } catch (err) {
     return res.status(500).json({ error: err?.message || "Failed to fetch analysis history." });
+  }
+});
+
+/**
+ * DELETE /api/history/:id
+ */
+router.delete("/history/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid analysis ID format." });
+    }
+
+    const record = await Analysis.findByIdAndDelete(id);
+    if (!record) {
+      return res.status(404).json({ error: "Analysis record not found." });
+    }
+
+    return res.status(204).send();
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || "Failed to delete analysis history." });
   }
 });
 
