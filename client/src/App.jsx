@@ -413,7 +413,18 @@ export default function App() {
 
           {/* History Section */}
           <div className="pt-8 border-t border-navy-800/80">
-            <History onSelect={handleHistorySelect} refreshTrigger={historyKey} />
+            <History
+              onSelect={handleHistorySelect}
+              refreshTrigger={historyKey}
+              onDelete={(deletedId) => {
+                if (result?._id === deletedId) {
+                  setResult(null);
+                }
+              }}
+              onClearAll={() => {
+                setResult(null);
+              }}
+            />
           </div>
 
         </div>
