@@ -1,4 +1,8 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const BASE_URL =
+  import.meta.env.VITE_API_URL &&
+  !import.meta.env.VITE_API_URL.includes("your-backend-url.onrender.com")
+    ? import.meta.env.VITE_API_URL
+    : "/api";
 
 /**
  * Upload resume file to extract text and details (including base64 for multimodal PDF analysis)
