@@ -394,4 +394,42 @@ router.get("/history/:id", async (req, res) => {
   }
 });
 
+/**
+ * DELETE /api/history/:id
+ */
+router.delete("/history/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: "Invalid analysis ID format." });
+    }
+
+    const deleted = await Analysis.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Analysis record not found or already deleted." });
+    }
+
+    return res.json({ success: true, message: "Analysis record deleted successfully.", id });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || "Failed to delete analysis record." });
+  }
+});
+
+/**
+ * DELETE /api/history
+ */
+router.delete("/history", async (_req, res) => {
+  try {
+    const result = await Analysis.deleteMany({});
+    return res.json({
+      success: true,
+      message: "All analysis history cleared successfully.",
+      deletedCount: result.deletedCount,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || "Failed to clear analysis history." });
+  }
+});
+
 export default router;

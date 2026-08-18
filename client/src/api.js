@@ -114,3 +114,22 @@ export async function getAnalysisById(id) {
   return safeFetch(`/history/${id}`);
 }
 
+/**
+ * Delete a single analysis history record by ID
+ */
+export async function deleteAnalysis(id) {
+  return safeFetch(`/history/${id}`, {
+    method: "DELETE",
+  });
+}
+
+/**
+ * Clear all analysis history records
+ */
+export async function clearAllHistory() {
+  return safeFetch("/history", {
+    method: "DELETE",
+  });
+}
+
+

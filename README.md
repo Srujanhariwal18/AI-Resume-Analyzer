@@ -56,8 +56,9 @@
 - **Visual Dashboards:** Animated score gauges, radar charts for skills/experience distributions, and structured feedback cards.
 - **Exportable Reports:** Download comprehensive PDF analysis reports directly in the browser via `jsPDF`.
 
-### 6. 🕒 History & Persistence
+### 6. 🕒 History & Data Management
 - **Persistent Storage:** Saves past audits with MongoDB (Mongoose), allowing instant retrieval of previous scores, feedback, and job matching history.
+- **Selective & Bulk Deletion:** Delete individual unwanted analysis records or clear the entire history with a single click and confirmation safeguard.
 
 ---
 
@@ -248,6 +249,9 @@ npm run dev
 | `POST` | `/api/compare` | Compare two resumes side-by-side | `{ resume1: { resumeFileName, resumeText, ... }, resume2: { ... }, jobDescription }` |
 | `GET` | `/api/history` | List recent analysis records | Returns top 20 recent summary records |
 | `GET` | `/api/history/:id` | Fetch full analysis record by ID | URL parameter `:id` |
+| `DELETE` | `/api/history/:id` | Delete a specific analysis record | URL parameter `:id` |
+| `DELETE` | `/api/history` | Clear all analysis history records | None |
+
 
 ---
 
