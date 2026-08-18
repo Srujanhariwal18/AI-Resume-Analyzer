@@ -61,11 +61,11 @@ if (!process.env.VERCEL) {
   async function start() {
     try {
       await connectDB();
-      app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+      console.log("Database connected successfully.");
     } catch (error) {
-      console.error(`Server did not start: ${error.message}`);
-      process.exit(1);
+      console.error(`Initial database connection pending/failed: ${error.message}`);
     }
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
   }
   start();
 }
