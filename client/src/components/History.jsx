@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   History as HistoryIcon,
   Clock,
@@ -49,6 +49,7 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [actionMessage, setActionMessage] = useState(null);
+  const requestGenRef = useRef(0);
 
   const showNotification = (text, type = "success") => {
     setActionMessage({ text, type });
@@ -58,21 +59,30 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
   };
 
   const fetchHistory = () => {
+    const currentGen = ++requestGenRef.current;
     setLoading(true);
     setError(null);
+
     getHistory()
       .then((data) => {
-        setHistory(data);
-        setLoading(false);
+        if (currentGen === requestGenRef.current) {
+          setHistory(data);
+          setLoading(false);
+        }
       })
       .catch((err) => {
-        setError(err.message);
-        setLoading(false);
+        if (currentGen === requestGenRef.current) {
+          setError(err.message);
+          setLoading(false);
+        }
       });
   };
 
   useEffect(() => {
     fetchHistory();
+    return () => {
+      requestGenRef.current += 1;
+    };
   }, [refreshTrigger]);
 
   const handleDeleteItem = async (e, id, fileName) => {
