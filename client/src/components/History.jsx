@@ -5,6 +5,7 @@ import {
   FileText,
   ChevronRight,
   TrendingUp,
+  Trash2,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -16,7 +17,7 @@ import {
   Tooltip,
   ReferenceLine,
 } from "recharts";
-import { getHistory } from "../api";
+import { deleteAnalysis, getHistory } from "../api";
 
 function ScoreTrendTooltip({ active, payload, label }) {
   if (active && payload && payload.length) {
@@ -40,6 +41,7 @@ export default function History({ onSelect, refreshTrigger }) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   const fetchHistory = () => {
     setLoading(true);
@@ -58,6 +60,22 @@ export default function History({ onSelect, refreshTrigger }) {
   useEffect(() => {
     fetchHistory();
   }, [refreshTrigger]);
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this saved analysis? This cannot be undone.")) return;
+
+    setDeletingId(id);
+    setError(null);
+    try {
+      await deleteAnalysis(id);
+      setHistory((items) => items.filter((item) => item._id !== id));
+    } catch (err) {
+      setError(err.message || "Failed to delete the saved analysis.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
 
   if (loading) {
     return (
@@ -228,12 +246,16 @@ export default function History({ onSelect, refreshTrigger }) {
           }
 
           return (
-            <button
+            <div
               key={item._id}
-              onClick={() => onSelect && onSelect(item._id)}
-              className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-violet-500/10 transition-all duration-200 group"
+              className="px-5 py-4 flex items-center justify-between gap-3 hover:bg-violet-500/10 transition-all duration-200 group"
             >
-              <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onSelect && onSelect(item._id)}
+                className="min-w-0 flex-1 flex items-center justify-between gap-3 text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-navy-800 flex items-center justify-center text-violet-400 group-hover:scale-110 transition-transform">
                   <FileText className="w-4 h-4" />
                 </div>
@@ -262,8 +284,17 @@ export default function History({ onSelect, refreshTrigger }) {
                   {score}
                 </span>
                 <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-violet-400 group-hover:translate-x-1 transition-all" />
-              </div>
-            </button>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(item._id)}
+                disabled={deletingId === item._id}
+                aria-label={`Delete ${item.resumeFileName}`}
+                className="shrink-0 p-2 rounded-lg text-gray-500 hover:text-rose-300 hover:bg-rose-500/10 disabled:opacity-50 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
           );
         })}
       </div>
