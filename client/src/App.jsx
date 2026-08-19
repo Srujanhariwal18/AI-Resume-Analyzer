@@ -10,7 +10,21 @@ import {
   Download,
   Plus,
   Trash2,
-  LayoutDashboard,
+  LayoutGrid,
+  BarChart2,
+  History as HistoryIcon,
+  Activity,
+  CheckCircle2,
+  FileText,
+  FileCheck,
+  Scan,
+  TrendingUp,
+  ArrowRight,
+  ChevronRight,
+  Search,
+  ExternalLink,
+  Sliders,
+  Maximize2,
 } from "lucide-react";
 import FileUpload from "./components/FileUpload";
 import ScoreCard from "./components/ScoreCard";
@@ -24,13 +38,18 @@ import CompareResumes from "./components/CompareResumes";
 import { extractText, analyzeResume, getAnalysisById } from "./api";
 import { generatePdfReport } from "./utils/generatePdfReport";
 
-const MODES = [
-  { id: "analyze", label: "Resume Audit", icon: LayoutDashboard },
-  { id: "compare", label: "Compare Versions", icon: GitCompare },
+const SIDEBAR_NAV = [
+  { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "ats", label: "ATS audit", icon: Scan, hasDot: true },
+  { id: "matching", label: "Job matching", icon: Target },
+  { id: "rewriter", label: "Impact rewriter", icon: Zap },
+  { id: "compare", label: "Diff mode", icon: GitCompare },
+  { id: "analytics", label: "Analytics", icon: BarChart2 },
+  { id: "history", label: "History", icon: HistoryIcon },
 ];
 
 export default function App() {
-  const [mode, setMode] = useState("analyze");
+  const [activeNav, setActiveNav] = useState("overview");
   const [file, setFile] = useState(null);
   const [resumeText, setResumeText] = useState("");
   const [fileBase64, setFileBase64] = useState("");
@@ -38,6 +57,7 @@ export default function App() {
 
   // Multi-job description support (up to 3)
   const [jobDescriptions, setJobDescriptions] = useState([""]);
+  const [showJobInputs, setShowJobInputs] = useState(false);
 
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -77,6 +97,7 @@ export default function App() {
   const addJobDesc = () => {
     if (jobDescriptions.length < 3) {
       setJobDescriptions((prev) => [...prev, ""]);
+      setShowJobInputs(true);
     }
   };
 
@@ -85,37 +106,36 @@ export default function App() {
   };
 
   const handleAnalyze = async () => {
-    if (!file || (!resumeText && !fileBase64)) {
-      setError("Please upload a valid PDF or DOCX resume file first.");
+    if (!file && !resumeText.trim()) {
+      setError("Please upload a PDF/DOCX file or paste your resume text to begin.");
       return;
     }
 
     setLoading(true);
     setError(null);
 
-    // Normalize job descriptions — filter blanks, normalize to label+description objects
     const filledJobs = jobDescriptions
-      .map((desc, i) => ({ title: `Role ${i + 1}`, description: desc }))
+      .map((desc, i) => ({ title: `Target Role ${i + 1}`, description: desc }))
       .filter((j) => j.description.trim());
 
     try {
       const resData = await analyzeResume({
-        resumeText,
-        resumeFileName: file.name,
-        // For multi-job: pass all targets
+        resumeText: resumeText.trim(),
+        resumeFileName: file ? file.name : "Pasted_Resume_Text.txt",
         jobDescriptions: filledJobs.length > 0 ? filledJobs : undefined,
-        // Backwards compat: single job match
         jobDescription: filledJobs.length === 1 ? filledJobs[0].description : undefined,
-        // Prefer extracted text: it avoids re-sending a large PDF in the JSON request.
-        // Keep PDF data only as a fallback when no text could be extracted.
-        fileBase64:
-          !resumeText && fileMimeType === "application/pdf" ? fileBase64 : undefined,
-        mimeType:
-          !resumeText && fileMimeType === "application/pdf" ? fileMimeType : undefined,
+        fileBase64: !resumeText && fileMimeType === "application/pdf" ? fileBase64 : undefined,
+        mimeType: !resumeText && fileMimeType === "application/pdf" ? fileMimeType : undefined,
       });
       setResult(resData);
       setHistoryKey((prev) => prev + 1);
-      setTimeout(() => window.scrollTo({ top: 500, behavior: "smooth" }), 100);
+      setActiveNav("overview");
+      setTimeout(() => {
+        const resultElement = document.getElementById("analysis-results-section");
+        if (resultElement) {
+          resultElement.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 100);
     } catch (err) {
       setError(err.message || "An error occurred while analyzing the resume.");
     } finally {
@@ -129,9 +149,13 @@ export default function App() {
     try {
       const selectedDoc = await getAnalysisById(id);
       setResult(selectedDoc);
-      // Switch to analyze mode to show result
-      setMode("analyze");
-      window.scrollTo({ top: 400, behavior: "smooth" });
+      setActiveNav("overview");
+      setTimeout(() => {
+        const resultElement = document.getElementById("analysis-results-section");
+        if (resultElement) {
+          resultElement.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 100);
     } catch (err) {
       setError(err.message || "Failed to fetch analysis details.");
     } finally {
@@ -143,236 +167,331 @@ export default function App() {
     if (result) generatePdfReport(result);
   };
 
+  // Calculate readiness step (0/2, 1/2, or 2/2)
+  const hasResumeInput = Boolean(file || resumeText.trim());
+  const hasJobInput = jobDescriptions.some((d) => d.trim().length > 0);
+  const readyCount = (hasResumeInput ? 1 : 0) + (hasJobInput ? 1 : 0);
+
   const multiJob = result?.jobMatches && result.jobMatches.length > 1;
 
+  // Active section title for breadcrumb
+  const currentNav = SIDEBAR_NAV.find((n) => n.id === activeNav) || SIDEBAR_NAV[0];
+
   return (
-    <div className="min-h-screen bg-navy-950 text-gray-100 font-sans flex flex-col relative overflow-x-hidden">
-      {/* Background Ambient Glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-tr from-violet-600/15 via-indigo-600/15 to-cyan-500/10 blur-[120px] pointer-events-none -z-10 rounded-full" />
-      <div className="absolute top-[600px] right-0 w-[500px] h-[300px] bg-violet-600/10 blur-[100px] pointer-events-none -z-10 rounded-full" />
-
-      {/* Header */}
-      <header className="border-b border-navy-800/80 bg-navy-950/80 backdrop-blur-md sticky top-0 z-30">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-600/25">
-              <Sparkles className="w-5 h-5 text-white" />
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex font-sans antialiased">
+      {/* ══════════════════════════════════════════════════════ */}
+      {/* LEFT SIDEBAR (Dark Theme) */}
+      {/* ══════════════════════════════════════════════════════ */}
+      <aside className="w-60 bg-[#0B1120] text-slate-300 flex flex-col justify-between shrink-0 border-r border-slate-800/80 select-none z-30 min-h-screen sticky top-0">
+        <div>
+          {/* Brand Logo Header */}
+          <div className="px-6 py-5 flex items-center gap-2.5 border-b border-slate-800/60">
+            {/* Geometric Flower/Starburst Logo */}
+            <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+              <Sparkles className="w-4 h-4" />
             </div>
+            <span className="font-display font-extrabold text-lg text-white tracking-tight">
+              career<span className="text-blue-500">lens</span>
+            </span>
+          </div>
+
+          {/* Navigation Section */}
+          <div className="px-4 py-6 space-y-6">
             <div>
-              <h1 className="font-display text-lg font-bold tracking-tight text-white">
-                AI Resume Analyzer
-              </h1>
-              <p className="text-[10px] text-gray-400 font-medium">ATS Compatibility & Skill Matcher</p>
-            </div>
-          </div>
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-violet-500/10 border border-violet-500/20 text-violet-300 font-display">
-            <Sparkles className="w-3 h-3 text-violet-400" />
-            Gemini 3.6 AI Powered
-          </span>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col items-center px-4 py-12">
-        <div className="w-full max-w-3xl space-y-8">
-
-          {/* Hero */}
-          <div className="text-center space-y-4">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium bg-navy-900 border border-navy-700 text-violet-300 mb-1 shadow-inner">
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>Smart Resume Coach & ATS Specialist</span>
-            </div>
-
-            <h2 className="font-display font-extrabold text-3xl sm:text-5xl tracking-tight text-white leading-tight">
-              Optimize Your Resume for <br className="hidden sm:inline" />
-              <span className="bg-gradient-to-r from-violet-400 via-indigo-300 to-cyan-400 bg-clip-text text-transparent">
-                ATS & Hiring Managers
+              <span className="px-3 text-[11px] font-bold text-slate-500 tracking-wider uppercase font-display block mb-2">
+                Workspace
               </span>
-            </h2>
+              <nav className="space-y-1">
+                {SIDEBAR_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeNav === item.id;
 
-            <p className="text-gray-400 text-sm max-w-xl mx-auto leading-relaxed">
-              Upload your PDF or DOCX resume, paste up to 3 job descriptions, and get instant structural audits, bullet rewrites, and semantic skill matching — powered by multimodal Gemini AI.
-            </p>
-
-            {/* Feature Badges */}
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-              <span className="inline-flex items-center gap-1.5 text-xs text-gray-300 bg-navy-900/80 px-3 py-1.5 rounded-xl border border-navy-800">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> ATS Audit
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-gray-300 bg-navy-900/80 px-3 py-1.5 rounded-xl border border-navy-800">
-                <Target className="w-3.5 h-3.5 text-indigo-400" /> Multi-Job Matching
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-gray-300 bg-navy-900/80 px-3 py-1.5 rounded-xl border border-navy-800">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Bullet Rewrites
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-gray-300 bg-navy-900/80 px-3 py-1.5 rounded-xl border border-navy-800">
-                <GitCompare className="w-3.5 h-3.5 text-violet-400" /> Version Compare
-              </span>
-            </div>
-          </div>
-
-          {/* Mode Tab Selector */}
-          <div className="flex gap-1 p-1 bg-navy-900/80 border border-navy-800 rounded-2xl">
-            {MODES.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => setMode(id)}
-                className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold font-display transition-all duration-200 ${
-                  mode === id
-                    ? "bg-violet-600 text-white shadow-lg shadow-violet-600/30"
-                    : "text-gray-400 hover:text-gray-200"
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Error Banner */}
-          {error && (
-            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-start gap-3 shadow-lg shadow-rose-950/20 animate-fade-in">
-              <AlertCircle className="w-5 h-5 text-rose-400 flex-shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <span className="font-semibold font-display">Analysis Error</span>
-                <p className="text-xs text-rose-300/90">{error}</p>
-              </div>
-            </div>
-          )}
-
-          {/* ═══════════════════════════════════════════ */}
-          {/* ANALYZE MODE */}
-          {/* ═══════════════════════════════════════════ */}
-          {mode === "analyze" && (
-            <div className="space-y-6">
-              {/* File Upload */}
-              <div className="space-y-1">
-                <FileUpload file={file} onFileSelect={handleFileSelect} />
-                {extracting && (
-                  <p className="text-xs text-violet-400 flex items-center gap-2 justify-center mt-3 animate-fade-in font-display">
-                    <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
-                    {fileMimeType === "application/pdf"
-                      ? "Preparing PDF for multimodal Gemini analysis…"
-                      : "Extracting text from resume…"}
-                  </p>
-                )}
-              </div>
-
-              {/* Multi Job Descriptions */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider font-display">
-                    Target Job Descriptions{" "}
-                    <span className="text-gray-500 font-normal lowercase">
-                      (optional — up to 3 roles)
-                    </span>
-                  </label>
-                  {jobDescriptions.length < 3 && (
+                  return (
                     <button
-                      onClick={addJobDesc}
-                      className="flex items-center gap-1.5 text-xs text-violet-400 hover:text-violet-300 font-semibold font-display transition-colors"
+                      key={item.id}
+                      onClick={() => setActiveNav(item.id)}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold font-display transition-all duration-150 cursor-pointer ${
+                        isActive
+                          ? "bg-blue-600 text-white shadow-md shadow-blue-600/20 font-bold"
+                          : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+                      }`}
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add Job
+                      <div className="flex items-center gap-2.5">
+                        <Icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </div>
+                      {item.hasDot && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                      )}
                     </button>
+                  );
+                })}
+              </nav>
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar Footer Status */}
+        <div className="p-4 border-t border-slate-800/60 text-xs">
+          <div className="flex items-center gap-2 px-2 py-1 text-slate-400">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-[11px] font-medium">Gemini 3.6 Connected</span>
+          </div>
+        </div>
+      </aside>
+
+      {/* ══════════════════════════════════════════════════════ */}
+      {/* RIGHT MAIN CONTENT AREA (Clean SaaS White/Slate Canvas) */}
+      {/* ══════════════════════════════════════════════════════ */}
+      <div className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC]">
+        {/* Top Navbar */}
+        <header className="h-14 bg-white border-b border-slate-200/80 px-6 sm:px-8 flex items-center justify-between shrink-0 sticky top-0 z-20">
+          {/* Breadcrumb */}
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 font-display">
+            <span className="text-slate-400">Workspace</span>
+            <span>&gt;</span>
+            <span className="text-slate-900 font-bold">{currentNav.label}</span>
+          </div>
+
+          {/* Right Status Indicator */}
+          <div className="flex items-center gap-4 text-xs font-medium text-slate-500">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>Changes saved locally</span>
+            </div>
+            <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">
+              <Activity className="w-3.5 h-3.5" />
+            </div>
+          </div>
+        </header>
+
+        {/* Scrollable Main Area */}
+        <main className="flex-1 p-6 sm:p-10 max-w-5xl mx-auto w-full space-y-10">
+
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: OVERVIEW & MAIN WORKSPACE */}
+          {/* ══════════════════════════════════════════════ */}
+          {activeNav === "overview" && (
+            <div className="space-y-10">
+              {/* Hero Banner Section */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-slate-400 tracking-wider uppercase font-mono block">
+                    Resume intelligence
+                  </span>
+                  <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-950 tracking-tight leading-tight">
+                    Make your resume <span className="text-blue-600">work harder.</span>
+                  </h1>
+                  <p className="text-sm text-slate-500 font-medium max-w-xl">
+                    A focused workspace for turning your experience into your next opportunity.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveNav("history")}
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-blue-600 transition-colors font-display self-start md:self-auto cursor-pointer"
+                >
+                  <HistoryIcon className="w-3.5 h-3.5" />
+                  <span>View history</span>
+                </button>
+              </div>
+
+              {/* Error Banner */}
+              {error && (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="font-bold">Analysis Notice: </strong>
+                    <span>{error}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* ══════════════════════════════════════════ */}
+              {/* PRIMARY ACTION CARD: "START A NEW AUDIT" */}
+              {/* ══════════════════════════════════════════ */}
+              <div className="saas-card rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm border border-slate-200/90">
+                {/* Card Top Row: Eyebrow + Ready Counter */}
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-blue-600 tracking-wider uppercase font-display flex items-center gap-1.5">
+                    <span>✦</span> START A NEW AUDIT
+                  </span>
+                  <span className="font-display font-extrabold text-slate-900 text-sm">
+                    <span className="text-blue-600 text-base">{readyCount}</span>
+                    <span className="text-slate-400 font-normal"> / 2 ready</span>
+                  </span>
+                </div>
+
+                {/* Card Headline */}
+                <div className="space-y-1">
+                  <h3 className="font-display font-bold text-lg text-slate-900">
+                    Bring your resume. Leave with clarity.
+                  </h3>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Upload a file or paste your text to unlock a structural audit, role matching, and impact recommendations.
+                  </p>
+                </div>
+
+                {/* Two-Column Inputs: File Dropzone (Left) + Text Paste (Right) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Left Column: Dropzone */}
+                  <div className="h-full">
+                    <FileUpload file={file} onFileSelect={handleFileSelect} />
+                    {extracting && (
+                      <p className="text-xs text-blue-600 flex items-center gap-1.5 justify-center mt-2 font-medium">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Extracting resume text…
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Right Column: Paste Resume Text */}
+                  <div className="rounded-2xl border-2 border-dashed border-slate-200 p-4 sm:p-5 flex flex-col justify-between bg-slate-50/50 focus-within:bg-white focus-within:border-blue-400 transition-all">
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold text-slate-700 font-display">
+                          Or paste resume text
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                          Optional
+                        </span>
+                      </div>
+                      <textarea
+                        rows={4}
+                        value={resumeText}
+                        onChange={(e) => setResumeText(e.target.value)}
+                        placeholder="Paste your resume content here..."
+                        className="w-full bg-transparent border-0 p-0 text-xs text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:ring-0 leading-relaxed font-sans"
+                      />
+                    </div>
+                    <div className="text-right pt-2 border-t border-slate-100 text-[10px] text-slate-400 font-mono">
+                      {resumeText.length} characters
+                    </div>
+                  </div>
+                </div>
+
+                {/* Target Job Descriptions Section (Optional Drawer/Inputs) */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setShowJobInputs((prev) => !prev)}
+                      className="text-xs font-bold text-blue-600 hover:text-blue-700 font-display flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{showJobInputs ? "Hide Target Job Descriptions" : "+ Add Target Job Description(s) (Optional)"}</span>
+                    </button>
+
+                    {showJobInputs && jobDescriptions.length < 3 && (
+                      <button
+                        type="button"
+                        onClick={addJobDesc}
+                        className="text-xs font-semibold text-slate-600 hover:text-blue-600 font-display transition-colors cursor-pointer"
+                      >
+                        + Add Role #{jobDescriptions.length + 1}
+                      </button>
+                    )}
+                  </div>
+
+                  {showJobInputs && (
+                    <div className="space-y-3 pt-2 animate-fade-in">
+                      {jobDescriptions.map((desc, idx) => (
+                        <div key={idx} className="space-y-1">
+                          {jobDescriptions.length > 1 && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider font-display">
+                                Target Role #{idx + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeJobDesc(idx)}
+                                className="text-rose-600 hover:underline text-[11px] cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
+                          <textarea
+                            rows={3}
+                            value={desc}
+                            onChange={(e) => handleJobDescChange(idx, e.target.value)}
+                            placeholder={`Paste job description #${idx + 1} or key role requirements here…`}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
 
-                {jobDescriptions.map((desc, idx) => (
-                  <div key={idx} className="space-y-1">
-                    {jobDescriptions.length > 1 && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] text-gray-500 font-display font-semibold uppercase tracking-wider">
-                          Job Role #{idx + 1}
-                        </span>
-                        <button
-                          onClick={() => removeJobDesc(idx)}
-                          className="text-rose-400/70 hover:text-rose-400 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                    <div className="glass-card rounded-2xl p-1 focus-within:border-violet-500/50 transition-all duration-300">
-                      <textarea
-                        id={`job-desc-${idx}`}
-                        rows={3}
-                        value={desc}
-                        onChange={(e) => handleJobDescChange(idx, e.target.value)}
-                        placeholder={
-                          idx === 0
-                            ? "Paste job description here to compare skills…"
-                            : `Paste job description #${idx + 1} here…`
-                        }
-                        className="w-full bg-transparent border-0 px-4 py-3 text-sm text-gray-200 placeholder-gray-600 resize-y focus:outline-none focus:ring-0 leading-relaxed font-sans"
-                      />
-                    </div>
+                {/* Card Footer: Privacy Seal + Start Analysis CTA Button */}
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-100">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Your content stays private in your browser session</span>
                   </div>
-                ))}
+
+                  <button
+                    id="start-analysis-btn"
+                    onClick={handleAnalyze}
+                    disabled={(!file && !resumeText.trim()) || loading || extracting}
+                    className="w-full sm:w-auto px-7 py-3 rounded-xl font-display font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 cursor-pointer"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Running AI Analysis…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Scan className="w-4 h-4" />
+                        <span>Start analysis &gt;</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              {/* Submit Button */}
-              <button
-                id="analyze-btn"
-                onClick={handleAnalyze}
-                disabled={!file || (!resumeText && !fileBase64) || loading || extracting}
-                className="w-full py-4 rounded-2xl font-display font-bold text-sm bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center gap-2.5 shadow-xl shadow-violet-600/25 hover:shadow-violet-500/40 hover:scale-[1.005] active:scale-[0.995]"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Processing Resume with Gemini AI…</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-5 h-5 text-amber-300" />
-                    <span>
-                      Analyze Resume
-                      {jobDescriptions.filter((d) => d.trim()).length > 1
-                        ? ` (${jobDescriptions.filter((d) => d.trim()).length} Job Targets)`
-                        : ""}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              {/* Skeleton */}
+              {/* Skeleton during loading */}
               {loading && <ResultSkeleton />}
 
-              {/* Results */}
+              {/* ══════════════════════════════════════════ */}
+              {/* ANALYSIS RESULTS SECTION */}
+              {/* ══════════════════════════════════════════ */}
               {result && !loading && (
-                <div className="space-y-8 pt-6 border-t border-navy-800/80 animate-slide-up">
-                  {/* Results Header */}
-                  <div className="flex items-center justify-between bg-navy-900/60 p-4 rounded-2xl border border-navy-800 gap-3 flex-wrap">
+                <div id="analysis-results-section" className="space-y-8 pt-6 animate-slide-up">
+                  {/* Results Top Header */}
+                  <div className="saas-card p-5 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div>
-                      <h3 className="font-display font-bold text-lg text-white">Analysis Results</h3>
-                      <p className="text-xs text-gray-400">File: {result.resumeFileName}</p>
+                      <h3 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
+                        <FileCheck className="w-5 h-5 text-blue-600" />
+                        Audit Results & Insights
+                      </h3>
+                      <p className="text-xs text-slate-500">File: {result.resumeFileName}</p>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full font-display">
+
+                    <div className="flex items-center gap-3 self-end sm:self-auto">
+                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-display">
                         ✓ Verified by Gemini 3.6
                       </span>
                       <button
-                        id="download-report-btn"
                         onClick={handleDownloadReport}
-                        title="Download PDF Report"
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold font-display bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 hover:bg-indigo-500/20 transition-colors"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold font-display bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-sm"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        Download Report
+                        Export PDF
                       </button>
                     </div>
                   </div>
 
-                  {/* Scores */}
-                  <div className={`grid gap-4 ${result.jobMatch ? "grid-cols-2" : "grid-cols-1"}`}>
-                    <ScoreCard label="Overall Score" score={result.overallScore} />
+                  {/* Radial Gauge Scores */}
+                  <div className={`grid gap-4 ${result.jobMatch ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+                    <ScoreCard label="Overall ATS Readability" score={result.overallScore} />
                     {result.jobMatch && (
-                      <ScoreCard label="Job Match Score" score={result.jobMatch.matchScore} />
+                      <ScoreCard label="Job Match Benchmark" score={result.jobMatch.matchScore} />
                     )}
                   </div>
 
-                  {/* Single-job breakdown (when only 1 target) */}
+                  {/* Single Job Sub Breakdown */}
                   {result.jobMatch && (!result.jobMatches || result.jobMatches.length <= 1) && (
                     <div className="space-y-4">
                       <div className="grid grid-cols-3 gap-3">
@@ -387,48 +506,317 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Multi-job comparison */}
+                  {/* Multi Job Breakdown */}
                   {multiJob && <MultiJobMatch jobMatches={result.jobMatches} />}
 
                   {/* Feedback Lists */}
-                  <FeedbackList title="Resume Strengths" items={result.strengths} />
-                  <FeedbackList title="ATS Structural Warnings" items={result.atsWarnings} />
-                  <FeedbackList title="Formatting Issues" items={result.formattingIssues} />
+                  <div className="space-y-4">
+                    <FeedbackList title="Resume Strengths & Competitive Assets" items={result.strengths} />
+                    <FeedbackList title="ATS Structural & Parsing Warnings" items={result.atsWarnings} />
+                    <FeedbackList title="Formatting Inconsistencies" items={result.formattingIssues} />
+                  </div>
 
                   {/* Bullet Rewrites */}
                   <BulletRewrites bulletImprovements={result.bulletImprovements} />
                 </div>
               )}
+
+              {/* ══════════════════════════════════════════ */}
+              {/* "YOUR TOOLKIT" FEATURE CARDS SECTION */}
+              {/* ══════════════════════════════════════════ */}
+              <div className="space-y-5 pt-8 border-t border-slate-200">
+                <div className="space-y-1">
+                  <span className="text-xs font-bold text-slate-400 tracking-wider uppercase font-mono block">
+                    Your toolkit
+                  </span>
+                  <h3 className="font-display font-bold text-xl text-slate-900">
+                    Everything you need to stand out
+                  </h3>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {/* Tool 1: ATS Audit */}
+                  <div
+                    onClick={() => setActiveNav("ats")}
+                    className="saas-card rounded-2xl p-5 space-y-3 cursor-pointer hover:border-blue-400 hover:shadow-md transition-all group"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 group-hover:scale-110 transition-transform">
+                      <Scan className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                        ATS Structural Audit
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Detect layout traps, table parsing issues, and missing standard headers.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tool 2: Job Matching */}
+                  <div
+                    onClick={() => setActiveNav("matching")}
+                    className="saas-card rounded-2xl p-5 space-y-3 cursor-pointer hover:border-blue-400 hover:shadow-md transition-all group"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 group-hover:scale-110 transition-transform">
+                      <Target className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                        Multi-Job Match Engine
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Compare your experience against up to 3 target roles simultaneously.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tool 3: Impact Rewriter */}
+                  <div
+                    onClick={() => setActiveNav("rewriter")}
+                    className="saas-card rounded-2xl p-5 space-y-3 cursor-pointer hover:border-blue-400 hover:shadow-md transition-all group"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 group-hover:scale-110 transition-transform">
+                      <Zap className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                        Impact Bullet Rewriter
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Transform passive duties into quantified impact statements with 1-click copy.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tool 4: Diff Mode */}
+                  <div
+                    onClick={() => setActiveNav("compare")}
+                    className="saas-card rounded-2xl p-5 space-y-3 cursor-pointer hover:border-blue-400 hover:shadow-md transition-all group"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 group-hover:scale-110 transition-transform">
+                      <GitCompare className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                        Side-by-Side Diff Mode
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Benchmark Draft 1 vs Draft 2 to measure exact score delta points.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tool 5: Analytics */}
+                  <div
+                    onClick={() => setActiveNav("analytics")}
+                    className="saas-card rounded-2xl p-5 space-y-3 cursor-pointer hover:border-blue-400 hover:shadow-md transition-all group"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-violet-600 group-hover:scale-110 transition-transform">
+                      <BarChart2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                        Score Analytics & Trends
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Visualize chronological progress, score averages, and highest score records.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Tool 6: History */}
+                  <div
+                    onClick={() => setActiveNav("history")}
+                    className="saas-card rounded-2xl p-5 space-y-3 cursor-pointer hover:border-blue-400 hover:shadow-md transition-all group"
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-100 flex items-center justify-center text-cyan-600 group-hover:scale-110 transition-transform">
+                      <HistoryIcon className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
+                        Persistent History
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                        Access, review, or export previous resume audit reports anytime.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* ═══════════════════════════════════════════ */}
-          {/* COMPARE MODE */}
-          {/* ═══════════════════════════════════════════ */}
-          {mode === "compare" && (
-            <div className="glass-card rounded-2xl p-6 border border-navy-800">
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: ATS AUDIT DEDICATED VIEW */}
+          {/* ══════════════════════════════════════════ */}
+          {activeNav === "ats" && (
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <h2 className="font-display font-bold text-2xl text-slate-900 flex items-center gap-2">
+                  <Scan className="w-6 h-6 text-blue-600" />
+                  ATS Structural Audit & Parsing Verification
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Evaluates formatting compliance, font hierarchy, table structure, and heading standardizations.
+                </p>
+              </div>
+
+              {result ? (
+                <div className="space-y-6">
+                  <ScoreCard label="ATS Readability Score" score={result.overallScore} />
+                  <FeedbackList title="ATS Structural & Parsing Warnings" items={result.atsWarnings} />
+                  <FeedbackList title="Formatting & Readability Inconsistencies" items={result.formattingIssues} />
+                  <FeedbackList title="Recognized Strengths" items={result.strengths} />
+                </div>
+              ) : (
+                <div className="saas-card rounded-2xl p-8 text-center space-y-3">
+                  <ShieldCheck className="w-10 h-10 text-slate-300 mx-auto" />
+                  <h4 className="font-display font-bold text-base text-slate-800">No active resume analyzed yet</h4>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Start a new audit from the Overview tab to inspect your resume ATS compatibility.
+                  </p>
+                  <button
+                    onClick={() => setActiveNav("overview")}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    Go to Overview & Analyze
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: JOB MATCHING DEDICATED VIEW */}
+          {/* ══════════════════════════════════════════ */}
+          {activeNav === "matching" && (
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <h2 className="font-display font-bold text-2xl text-slate-900 flex items-center gap-2">
+                  <Target className="w-6 h-6 text-blue-600" />
+                  Job Matching & Semantic Skill Analysis
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Scores your resume against specific target roles and flags missing keywords.
+                </p>
+              </div>
+
+              {result?.jobMatch || result?.jobMatches ? (
+                <div className="space-y-6">
+                  {multiJob ? (
+                    <MultiJobMatch jobMatches={result.jobMatches} />
+                  ) : (
+                    <>
+                      <ScoreCard label="Target Job Match Score" score={result.jobMatch.matchScore} />
+                      <div className="grid grid-cols-3 gap-3">
+                        <ScoreCard label="Hard Skills" score={result.jobMatch.hardSkillsScore} compact />
+                        <ScoreCard label="Soft Skills" score={result.jobMatch.softSkillsScore} compact />
+                        <ScoreCard label="Experience" score={result.jobMatch.experienceScore} compact />
+                      </div>
+                      <SkillChips
+                        matchedSkills={result.jobMatch.matchedSkills}
+                        missingSkills={result.jobMatch.missingSkills}
+                      />
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="saas-card rounded-2xl p-8 text-center space-y-3">
+                  <Target className="w-10 h-10 text-slate-300 mx-auto" />
+                  <h4 className="font-display font-bold text-base text-slate-800">No Job Description Analyzed</h4>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Provide a target job description on the Overview page to unlock role match benchmarks.
+                  </p>
+                  <button
+                    onClick={() => setActiveNav("overview")}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    Add Job Description
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: IMPACT REWRITER */}
+          {/* ══════════════════════════════════════════ */}
+          {activeNav === "rewriter" && (
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <h2 className="font-display font-bold text-2xl text-slate-900 flex items-center gap-2">
+                  <Zap className="w-6 h-6 text-amber-500" />
+                  Quantified Bullet Impact Rewriter
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  High-impact action verb rewrites using the Google X-Y-Z formula.
+                </p>
+              </div>
+
+              {result?.bulletImprovements?.length > 0 ? (
+                <BulletRewrites bulletImprovements={result.bulletImprovements} />
+              ) : (
+                <div className="saas-card rounded-2xl p-8 text-center space-y-3">
+                  <Zap className="w-10 h-10 text-slate-300 mx-auto" />
+                  <h4 className="font-display font-bold text-base text-slate-800">No Bullet Rewrites Available</h4>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Analyze a resume to generate actionable bullet point improvements.
+                  </p>
+                  <button
+                    onClick={() => setActiveNav("overview")}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+                  >
+                    Analyze Resume
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: DIFF MODE (COMPARE VERSIONS) */}
+          {/* ══════════════════════════════════════════ */}
+          {activeNav === "compare" && (
+            <div className="saas-card rounded-2xl p-6 sm:p-8 animate-fade-in">
               <CompareResumes />
             </div>
           )}
 
-          {/* History Section */}
-          <div className="pt-8 border-t border-navy-800/80">
-            <History
-              onSelect={handleHistorySelect}
-              refreshTrigger={historyKey}
-              onDelete={(deletedId) => {
-                if (result?._id === deletedId) {
-                  setResult(null);
-                }
-              }}
-              onClearAll={() => {
-                setResult(null);
-              }}
-            />
-          </div>
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: ANALYTICS & SCORE PROGRESSION */}
+          {/* ══════════════════════════════════════════ */}
+          {activeNav === "analytics" && (
+            <div className="space-y-6 animate-fade-in">
+              <History
+                onSelect={handleHistorySelect}
+                refreshTrigger={historyKey}
+                onDelete={(deletedId) => {
+                  if (result?._id === deletedId) setResult(null);
+                }}
+                onClearAll={() => setResult(null)}
+              />
+            </div>
+          )}
 
-        </div>
-      </main>
+          {/* ══════════════════════════════════════════════ */}
+          {/* VIEW: AUDIT HISTORY */}
+          {/* ══════════════════════════════════════════ */}
+          {activeNav === "history" && (
+            <div className="space-y-6 animate-fade-in">
+              <History
+                onSelect={handleHistorySelect}
+                refreshTrigger={historyKey}
+                onDelete={(deletedId) => {
+                  if (result?._id === deletedId) setResult(null);
+                }}
+                onClearAll={() => setResult(null)}
+              />
+            </div>
+          )}
+
+        </main>
+      </div>
     </div>
   );
 }

@@ -1,59 +1,93 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useId } from "react";
+import { Award, AlertCircle, CheckCircle2, TrendingUp } from "lucide-react";
 
-export default function ScoreCard({ label, score, compact = false }) {
-  const numericScore = typeof score === "number" ? Math.round(score) : 0;
-  const [animatedScore, setAnimatedScore] = useState(0);
+export default function ScoreCard({ label, score, compact = false, subtitle = "" }) {
+  const numericScore = typeof score === "number" ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+  const [displayScore, setDisplayScore] = useState(0);
+  const gradId = useId();
 
+  // Progressive count up
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setAnimatedScore(numericScore);
-    }, 100);
-    return () => clearTimeout(timer);
+    let startTimestamp = null;
+    const duration = 1000;
+
+    const step = (timestamp) => {
+      if (!startTimestamp) startTimestamp = timestamp;
+      const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+      const easeOut = 1 - Math.pow(1 - progress, 3);
+      setDisplayScore(Math.round(easeOut * numericScore));
+
+      if (progress < 1) {
+        window.requestAnimationFrame(step);
+      }
+    };
+
+    const animFrame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(animFrame);
   }, [numericScore]);
 
   // Color theme mapping
-  let strokeColor = "#F43F5E"; // Rose red
-  let textColor = "text-rose-400";
-  let bgGradient = "from-rose-500/10 to-rose-500/5 border-rose-500/20";
-  let glowColor = "rgba(244, 63, 94, 0.15)";
+  let strokeColor = "#EF4444";
+  let textColor = "text-rose-600";
+  let badgeColor = "bg-rose-50 text-rose-700 border-rose-200";
+  let badgeText = "Needs Work";
+  let badgeIcon = AlertCircle;
 
-  if (numericScore >= 75) {
-    strokeColor = "#10B981"; // Emerald green
-    textColor = "text-emerald-400";
-    bgGradient = "from-emerald-500/10 to-emerald-500/5 border-emerald-500/20";
-    glowColor = "rgba(16, 185, 129, 0.15)";
-  } else if (numericScore >= 50) {
-    strokeColor = "#F59E0B"; // Amber yellow
-    textColor = "text-amber-400";
-    bgGradient = "from-amber-500/10 to-amber-500/5 border-amber-500/20";
-    glowColor = "rgba(245, 158, 11, 0.15)";
+  if (numericScore >= 80) {
+    strokeColor = "#10B981";
+    textColor = "text-emerald-600";
+    badgeColor = "bg-emerald-50 text-emerald-700 border-emerald-200";
+    badgeText = "ATS Ready";
+    badgeIcon = CheckCircle2;
+  } else if (numericScore >= 60) {
+    strokeColor = "#F59E0B";
+    textColor = "text-amber-600";
+    badgeColor = "bg-amber-50 text-amber-700 border-amber-200";
+    badgeText = "Good Match";
+    badgeIcon = TrendingUp;
   }
 
-  // SVG progress ring calculations
-  const radius = compact ? 28 : 38;
-  const strokeWidth = compact ? 6 : 7;
+  const BadgeIcon = badgeIcon;
+
+  // SVG calculations
+  const radius = compact ? 26 : 38;
+  const strokeWidth = compact ? 5 : 6;
+  const svgSize = compact ? 68 : 96;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (circumference * animatedScore) / 100;
-  const svgSize = compact ? 72 : 96;
+  const strokeDashoffset = circumference - (circumference * displayScore) / 100;
 
   return (
     <div
-      className={`glass-card glass-card-hover bg-gradient-to-b ${bgGradient} rounded-2xl p-5 flex flex-col items-center justify-center text-center space-y-3 relative overflow-hidden`}
-      style={{ boxShadow: `0 8px 24px -6px ${glowColor}` }}
+      className={`saas-card rounded-2xl ${
+        compact ? "p-4" : "p-6"
+      } flex flex-col items-center justify-between text-center relative overflow-hidden transition-all hover:shadow-md`}
     >
-      {/* SVG Ring Visualizer */}
-      <div className="relative flex items-center justify-center">
+      {/* Top Label & Status */}
+      <div className="w-full flex items-center justify-between gap-2 mb-2">
+        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider font-display truncate">
+          {label}
+        </span>
+        {!compact && (
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badgeColor} font-display`}
+          >
+            <BadgeIcon className="w-3 h-3 shrink-0" />
+            {badgeText}
+          </span>
+        )}
+      </div>
+
+      {/* SVG Radial Gauge */}
+      <div className="relative flex items-center justify-center my-1">
         <svg width={svgSize} height={svgSize} className="transform -rotate-90">
-          {/* Background track */}
           <circle
             cx={svgSize / 2}
             cy={svgSize / 2}
             r={radius}
-            stroke="rgba(255, 255, 255, 0.08)"
+            stroke="#E2E8F0"
             strokeWidth={strokeWidth}
             fill="transparent"
           />
-          {/* Progress ring */}
           <circle
             cx={svgSize / 2}
             cy={svgSize / 2}
@@ -65,23 +99,25 @@ export default function ScoreCard({ label, score, compact = false }) {
             strokeLinecap="round"
             fill="transparent"
             style={{
-              transition: "stroke-dashoffset 1s ease-out, stroke 0.5s ease",
+              transition: "stroke-dashoffset 0.1s ease",
             }}
           />
         </svg>
 
-        {/* Score Number in Ring */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className={`font-display font-extrabold ${compact ? "text-xl" : "text-2xl"} ${textColor}`}>
-            {animatedScore}
+        {/* Center Score */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span
+            className={`font-display font-extrabold tracking-tight ${
+              compact ? "text-xl" : "text-3xl"
+            } ${textColor}`}
+          >
+            {displayScore}
           </span>
+          {!compact && <span className="text-[10px] text-slate-400 font-medium -mt-1">/ 100</span>}
         </div>
       </div>
 
-      {/* Label */}
-      <span className="text-xs font-semibold text-gray-300 uppercase tracking-wider font-display">
-        {label}
-      </span>
+      {subtitle && <p className="text-[11px] text-slate-500 mt-2 line-clamp-1">{subtitle}</p>}
     </div>
   );
 }
