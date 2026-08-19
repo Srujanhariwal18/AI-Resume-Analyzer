@@ -251,7 +251,7 @@ npm run dev
 ### Frontend (`client/.env.development` / `.env.production`)
 | Variable | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `VITE_API_URL` | No | `/api` | Base URL for API requests (e.g., `http://localhost:5000/api`) |
+| `VITE_API_URL` | No | `/api` | Base URL for API requests (e.g., `https://ai-resume-analyzer-y3m2.onrender.com/api` or `http://localhost:5000/api`) |
 
 ---
 
@@ -273,21 +273,37 @@ npm run dev
 
 ## 🚢 Deployment
 
-### Deploying to Vercel (Frontend & Serverless API)
+### Recommended: Vercel (Frontend) + Render (Backend)
+
+#### 1. Backend on Render
+- **Repository**: Connect your GitHub repository.
+- **Root Directory**: `server`
+- **Environment**: `Node`
+- **Build Command**: `npm install`
+- **Start Command**: `npm start`
+- **Environment Variables**:
+  - `GEMINI_API_KEY`: Your Google Gemini API key.
+  - `MONGODB_URI`: Your MongoDB Atlas connection URI.
+  - `PORT`: `5000` (or leave default assigned by Render).
+
+#### 2. Frontend on Vercel
+- **Repository**: Connect your GitHub repository.
+- **Root Directory**: `client`
+- **Framework Preset**: `Vite`
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- **Environment Variables**:
+  - `VITE_API_URL`: `https://ai-resume-analyzer-y3m2.onrender.com/api` (points to your deployed Render API)
+
+### Alternative: All-in-One Vercel (Frontend & Serverless API)
 The repository includes a ready-to-use [`vercel.json`](file:///d:/Projects/Ai%20resume%20analyzer/vercel.json) and serverless bridge [`api/index.js`](file:///d:/Projects/Ai%20resume%20analyzer/api/index.js).
 
-1. Import your repository to [Vercel](https://vercel.com).
+1. Import your repository root to [Vercel](https://vercel.com).
 2. Set the **Framework Preset** to `Vite`.
-3. Add the following Environment Variables in the Vercel Dashboard:
+3. Add Environment Variables in the Vercel Dashboard:
    - `GEMINI_API_KEY`: Your Google Gemini API Key.
    - `MONGODB_URI`: Your MongoDB Atlas URI.
-4. Deploy! Vercel will automatically build the client bundle and route `/api/*` requests to the Express serverless function.
-
-### Deploying Backend to Render / Railway / VPS
-1. Set **Build Command**: `cd server && npm install`
-2. Set **Start Command**: `cd server && npm start`
-3. Configure environment variables (`GEMINI_API_KEY`, `MONGODB_URI`, `PORT`).
-4. Update client's `VITE_API_URL` in `client/.env.production` to point to your live backend URL.
+4. Deploy! Vercel will build the client bundle and route `/api/*` requests to the Express serverless function.
 
 ---
 
