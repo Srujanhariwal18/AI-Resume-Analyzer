@@ -68,22 +68,22 @@
 
 ```mermaid
 flowchart TD
-    User([User / Candidate]) -->|Upload PDF / DOCX| Client[React + Vite Frontend]
-    User -->|Paste Job Description(s)| Client
+    User(["User / Candidate"]) -->|Upload PDF or DOCX| Client["React + Vite Frontend"]
+    User -->|Paste Job Descriptions| Client
 
-    Client -->|1. Extract Text & Base64| Server[Express API Server]
+    Client -->|1. Extract Text & Base64| Server["Express API Server"]
     Server -->|PDF-Parse / Mammoth| Server
 
     Client -->|2. Request Analysis / Comparison| Server
-    Server -->|Multimodal Prompt & Zod Schema| Gemini[Google Gemini AI]
+    Server -->|Multimodal Prompt & Schema| Gemini["Google Gemini AI"]
     Gemini -->|Structured JSON Output| Server
 
     Server -->|Zod Validation| Server
-    Server -->|Persist Analysis Doc| MongoDB[(MongoDB Database)]
+    Server -->|Persist Analysis Doc| MongoDB[("MongoDB Database")]
     Server -->|Validated Results| Client
 
     Client -->|Render Dashboards & Bullet Rewrites| User
-    Client -->|Generate PDF Audit Report| PDF[Downloadable PDF]
+    Client -->|Generate PDF Audit Report| PDF["Downloadable PDF"]
 ```
 
 ---
