@@ -1,5 +1,5 @@
 function getBaseUrl() {
-  const envUrl = import.meta.env.VITE_API_URL?.trim();
+  const envUrl = import.meta.env?.VITE_API_URL?.trim();
 
   // If not configured or default placeholder, fallback to relative /api
   if (!envUrl || envUrl.includes("your-backend-url.onrender.com")) {
