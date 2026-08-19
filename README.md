@@ -93,9 +93,9 @@ flowchart TD
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Frontend Framework** | [React 18](https://reactjs.org/) + [Vite 5](https://vitejs.dev/) | High-performance reactive user interface |
-| **Styling** | [Tailwind CSS 3](https://tailwindcss.com/) | Modern, dark-mode glassmorphic design system |
-| **Data Visualization** | [Recharts](https://recharts.org/) | Trend lines, score distribution, and radar charts |
-| **Icons** | [Lucide React](https://lucide.dev/) | Clean, accessible UI iconography |
+| **Styling** | [Tailwind CSS 3](https://tailwindcss.com/) | CareerLens SaaS theme (light canvas dashboard with a dark sidebar layout) |
+| **Data Visualization** | [Recharts](https://recharts.org/) | Progressive score progression graphs and analytics |
+| **Icons** | [Lucide React](https://lucide.dev/) | Clean, modern UI iconography |
 | **PDF Generation** | [jsPDF](https://github.com/parallax/jsPDF) | Client-side exportable audit reports |
 | **Backend Server** | [Node.js](https://nodejs.org/) + [Express 4](https://expressjs.com/) | RESTful API server & file processing |
 | **AI Engine** | [@google/generative-ai](https://www.npmjs.com/package/@google/generative-ai) | Google Gemini Flash multimodal intelligence |
