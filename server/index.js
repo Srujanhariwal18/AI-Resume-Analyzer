@@ -46,11 +46,15 @@ if (process.env.NODE_ENV === "production")
 app.get("/", (_, res) => res.json({ service: "CareerLens" }));
 app.get(["/health", "/api/health"], async (_, res) => {
   try {
-    await connectDB();
-    if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) throw Error();
+    const connection = await connectDB();
+    await connection.db.command({ ping: 1 });
+    if (!process.env.GEMINI_API_KEY?.trim())
+      return res
+        .status(503)
+        .json({ status: "degraded", component: "ai-configuration" });
     res.json({ status: "ready" });
   } catch {
-    res.status(503).json({ status: "degraded" });
+    res.status(503).json({ status: "degraded", component: "database" });
   }
 });
 app.use("/api", limit(90), express.json({ limit: "512kb" }));

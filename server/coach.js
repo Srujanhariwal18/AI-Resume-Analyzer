@@ -1,3 +1,4 @@
+import { modelName } from "./model.js";
 import { feedback } from "./schemas/analysisSchema.js";
 import { score } from "./scoring.js";
 import { fail } from "./security.js";
@@ -9,7 +10,8 @@ const instructions = [
   "Never list a job title as a skill. Each job match must contain title (short role name), hardSkillsScore, softSkillsScore and experienceScore (integer estimates 0 to 100), matchedSkills and missingSkills (arrays of up to 15 skill names taken literally from the job, matched only if present in resume).",
 ].join(" ");
 export async function coach(doc, jobs, signal) {
-  const { GEMINI_MODEL: model, GEMINI_API_KEY: key } = process.env;
+  const model = modelName(),
+    key = process.env.GEMINI_API_KEY?.trim();
   if (!key || !model) throw fail(503, "Coaching is unavailable.");
   const parts = [{ text: JSON.stringify({ resume: doc.text, jobs }) }];
   if (doc.pdf)

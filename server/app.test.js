@@ -224,3 +224,16 @@ test("shared quota charges comparison units", async () => {
   await quota("test", 2, 2);
   await assert.rejects(quota("test", 2), (e) => e.publicStatus === 429);
 });
+
+test("optional model defaults, but absent API key fails readiness", async () => {
+  const env = { ...process.env };
+  try {
+    delete process.env.GEMINI_MODEL;
+    await api.get("/api/health").expect(200);
+    delete process.env.GEMINI_API_KEY;
+    await api.get("/api/health").expect(503);
+  } finally {
+    process.env.GEMINI_MODEL = env.GEMINI_MODEL;
+    process.env.GEMINI_API_KEY = env.GEMINI_API_KEY;
+  }
+});

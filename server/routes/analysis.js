@@ -1,3 +1,4 @@
+import { modelName } from "../model.js";
 import { Router } from "express";
 import multer from "multer";
 import { createHash } from "node:crypto";
@@ -48,15 +49,7 @@ async function spend(req, cost) {
 }
 const fingerprint = (doc, jobs) =>
   createHash("sha256")
-    .update(
-      JSON.stringify([
-        "v1",
-        process.env.GEMINI_MODEL,
-        doc.name,
-        doc.text,
-        jobs,
-      ]),
-    )
+    .update(JSON.stringify(["v1", modelName(), doc.name, doc.text, jobs]))
     .update(doc.pdf || "")
     .digest("hex");
 const reportFor = (row) => ({
