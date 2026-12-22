@@ -89,6 +89,7 @@ export default function Studio({
   }
   function updateRole(value) {
     setRole(value);
+    setError("");
     setOut(initial);
     setIndex(0);
   }
@@ -97,7 +98,7 @@ export default function Studio({
     setError("");
     setPending(action);
     try {
-      const data = await studioRequest({
+      const response = await studioRequest({
         action,
         draft,
         role,
@@ -106,13 +107,18 @@ export default function Studio({
           ? { question: out.questions[index], answer: out.answers[index] }
           : {}),
       });
+      const { fallback, ...content } = response;
+      const data = action === "build" ? content : response;
       if (action === "build") {
         replace(data);
-        setNotes("");
+        patch({ templateDraft: !!fallback });
+        if (!fallback) setNotes("");
       }
-      if (action === "improve") patch(data);
+      if (action === "improve")
+        patch({ changes: data.changes, templateEdits: !!fallback });
       if (action === "letter")
         patch({
+          templateLetter: !!fallback,
           letter: data.letter + (name.trim() ? "\n" + name.trim() : ""),
         });
       if (action === "questions") {
@@ -132,7 +138,7 @@ export default function Studio({
       if (action === "roadmap")
         patch({ weeks: data.weeks, templatePlan: !!data.fallback, done: [] });
     } catch (e) {
-      setError(e.message);
+      setError({ tab, message: e.message });
     } finally {
       setPending("");
     }
@@ -140,7 +146,11 @@ export default function Studio({
   function apply(change) {
     const remaining = out.changes.filter((c) => c !== change);
     replace({ ...draft, [change.section]: change.suggested });
-    patch({ changes: remaining });
+    patch({
+      changes: remaining,
+      templateEdits: out.templateEdits,
+      templateDraft: out.templateDraft,
+    });
   }
   const button = (action, label, disabled = false) => (
     <button
@@ -222,9 +232,21 @@ export default function Studio({
             Gemini was unavailable. This feedback uses simple text checks only.
           </p>
         )}
-        {error && (
+        {((tab === 0 && (out.templateDraft || out.templateEdits)) ||
+          (tab === 1 && out.templateLetter)) && (
+          <p role="status" className="screen template-note">
+            Gemini was unavailable. Review this rule-based{" "}
+            {tab === 1
+              ? "letter template"
+              : out.templateEdits
+                ? "formatting advice"
+                : "draft from your notes"}{" "}
+            before using it.
+          </p>
+        )}
+        {error?.tab === tab && (
           <p role="alert" className="screen my-3 text-red-700">
-            {error}
+            {error.message}
           </p>
         )}
         {tab !== 0 && !hasDraft ? (

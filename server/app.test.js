@@ -400,3 +400,41 @@ test("guests can analyze without saving or accessing any history", async () => {
   await api.delete("/api/history").expect(401);
   assert.equal(await Analysis.countDocuments(), count);
 });
+
+test("provider quota errors return labeled templates and preserve source facts", async () => {
+  const previous = global.fetch;
+  try {
+    global.fetch = async () => new Response("", { status: 429 });
+    const draft = {
+      skills: "React, React, CSS",
+      experience: "",
+      summary: "Student",
+      projects: "Built an app",
+      education: "",
+    };
+    for (const action of [
+      "build",
+      "improve",
+      "letter",
+      "questions",
+      "roadmap",
+    ]) {
+      const r = await api
+        .post("/api/studio")
+        .set("X-Forwarded-For", "192.0.2.52")
+        .send({
+          action,
+          draft,
+          role: "Frontend developer",
+          notes: "Student. Built an app. Skills React, CSS.",
+        })
+        .expect(200);
+      assert.equal(r.body.fallback, true);
+      if (action === "build") assert.equal(r.body.projects, "Built an app.");
+      if (action === "improve")
+        assert.ok(r.body.changes.some((c) => c.suggested === "React · CSS"));
+    }
+  } finally {
+    global.fetch = previous;
+  }
+});

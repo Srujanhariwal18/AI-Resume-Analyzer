@@ -1,4 +1,4 @@
-import { practice } from "./practice.js";
+import { template } from "./templates.js";
 import { z } from "zod";
 import { generate } from "./coach.js";
 import { fail } from "./security.js";
@@ -88,11 +88,8 @@ export async function assist({ action, ...input }, signal) {
       signal,
     );
   } catch (error) {
-    if (
-      [502, 504].includes(error.publicStatus) &&
-      ["questions", "review", "roadmap"].includes(action)
-    )
-      return practice(action, input);
+    if ([429, 502, 504].includes(error.publicStatus))
+      return template(action, input);
     throw error;
   }
   const source =
