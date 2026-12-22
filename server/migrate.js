@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { connectDB } from "./db.js";
 import mongoose from "mongoose";
 import { pathToFileURL } from "node:url";
 
@@ -40,7 +41,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
-    await mongoose.connect(process.env.MONGODB_URI, {
+    await connectDB({
       autoIndex: false,
       autoCreate: false,
       serverSelectionTimeoutMS: 10000,

@@ -29,3 +29,28 @@ test("quarantine is transactional, repeatable and leaves owned data intact", asy
     await replica.stop();
   }
 });
+
+test("connection retries transient DNS errors once and leaves auth failures alone", async () => {
+  const { connectWithRetry } = await import("./db.js");
+  let calls = 0;
+  const offline = () => {
+    calls++;
+    throw Object.assign(Error(), { code: "ENOTFOUND" });
+  };
+  assert.equal(
+    await connectWithRetry(() => (calls === 0 ? offline() : "connected")),
+    "connected",
+  );
+  calls = 0;
+  await assert.rejects(connectWithRetry(offline), { code: "ENOTFOUND" });
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(
+    connectWithRetry(() => {
+      calls++;
+      throw Object.assign(Error(), { code: 18 });
+    }),
+    { code: 18 },
+  );
+  assert.equal(calls, 1);
+});

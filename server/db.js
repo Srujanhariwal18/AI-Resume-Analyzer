@@ -14,7 +14,26 @@ export function databaseStatus() {
   };
 }
 
-export async function connectDB() {
+// Retry connection setup once. Never replay a write or an authentication failure.
+export async function connectWithRetry(open) {
+  try {
+    return await open();
+  } catch (error) {
+    const transient =
+      [
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ETIMEOUT",
+        "ECONNREFUSED",
+        "ESERVFAIL",
+      ].includes(error.code) || error.name === "MongooseServerSelectionError";
+    if (!transient || error.code === 18) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return open();
+  }
+}
+
+export async function connectDB(options = {}) {
   if (isDatabaseConnected()) {
     return mongoose.connection;
   }
@@ -32,11 +51,13 @@ export async function connectDB() {
 
   mongoose.set("strictQuery", true);
 
-  connectionPromise = mongoose
-    .connect(uri, {
+  connectionPromise = connectWithRetry(() =>
+    mongoose.connect(uri, {
+      ...options,
       serverSelectionTimeoutMS: 10_000,
       connectTimeoutMS: 10_000,
-    })
+    }),
+  )
     .then(() => mongoose.connection)
     .finally(() => {
       connectionPromise = null;
