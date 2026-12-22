@@ -1,347 +1,71 @@
-# 📄 AI Resume Analyzer & Optimizer
+# CareerLens · AI Resume Analyzer
 
-<div align="center">
+CareerLens extracts PDF and DOCX text, checks resume structure, compares two versions, estimates fit against up to three job descriptions and exports PDF reports. Google Gemini provides coaching and PDF layout feedback. Users can keep reports in a private account for 30 days.
 
-[![React](https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
-[![Vite](https://img.shields.io/badge/Vite-5.2-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![Node.js](https://img.shields.io/badge/Node.js-18+-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Express](https://img.shields.io/badge/Express-4.19-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
-[![Google Gemini](https://img.shields.io/badge/Google%20Gemini%20AI-SDK-8E75B2?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
+## Local setup
 
-<p align="center">
-  <b>Transform resumes into high-impact, ATS-optimized career assets with AI-driven scoring, bullet rewrites, multi-role semantic matching, side-by-side comparison, and instant PDF report export.</b>
-</p>
+Use Node.js 24, npm and MongoDB. From the repository root run
 
-[Key Features](#-key-features) •
-[System Architecture](#-system-architecture) •
-[Tech Stack](#-tech-stack) •
-[Quick Start](#-quick-start) •
-[API Reference](#-api-endpoints) •
-[Configuration](#-environment-variables) •
-[Deployment](#-deployment) •
-[Troubleshooting](#-troubleshooting--faq) •
-[License](#-license)
-
----
-
-</div>
-
-## 📌 Overview
-
-**AI Resume Analyzer** is a production-grade full-stack platform engineered to bridge the gap between job candidates and modern Applicant Tracking Systems (ATS). Powered by **Google Gemini AI**, the application conducts in-depth structural ATS audits, semantic skill matching across single or multiple job descriptions, bullet-point quantification analysis with before/after rewrites, side-by-side version comparison, and client-side PDF export.
-
----
-
-## ✨ Key Features
-
-### 1. 🛡️ ATS Compatibility & Structural Audit
-- **Layout & Structure Verification:** Flags multi-column tables, text embedded in graphic elements, missing standard section headers (*Work Experience*, *Education*, *Skills*), and formatting inconsistencies.
-- **Multimodal Visual Inspection:** Leverages multimodal PDF parsing to analyze visual layout spacing, font hierarchy, and readability alongside extracted text.
-
-### 2. 🎯 Multi-Job Semantic Skill Matching
-- **Semantic Understanding:** Evaluates domain relevance and context rather than relying on exact keyword counting.
-- **Multi-Role Target Comparison:** Analyze your resume against up to **3 target job descriptions** simultaneously to find the best role match.
-- **Detailed Scoring Breakdown:** Computes Hard Skills, Soft Skills, and Experience Match percentages with interactive matched and missing skill tags.
-
-### 3. ⚡ Impact & Metric Quantification Rewriter
-- **Weak Bullet Detection:** Identifies passive statements and duties lacking measurable impact.
-- **Actionable AI Rewrites:** Generates strong before/after rewrites powered by active verbs, quantified results (X-Y-Z formula), and clear improvement rationale.
-
-### 4. 🔄 Side-by-Side Resume Comparison (Diff Mode)
-- **Version Comparison:** Compare two resume versions (e.g., *Draft 1* vs. *Revised Draft*) simultaneously.
-- **Diff Intelligence:** Calculates score delta (`+/-`), flags specific improvements, highlights regressions, and provides an executive summary of changes.
-
-### 5. 📊 Interactive Analytics & PDF Export
-- **Visual Dashboards:** Animated score gauges, radar charts for skills/experience distributions, and structured feedback cards.
-- **Exportable Reports:** Generate and download high-resolution PDF audit reports directly in the browser via `jsPDF`.
-
-### 6. 🕒 History & Data Management
-- **Persistent Storage:** Automatically saves previous audits to MongoDB (Mongoose) for progress tracking and trend analysis over time.
-- **Selective & Bulk Deletion:** Delete individual unwanted analysis records or clear the entire history with a single click and confirmation safeguard.
-
----
-
-## 🏗️ System Architecture
-
-```mermaid
-flowchart TD
-    User(["User / Candidate"]) -->|Upload PDF or DOCX| Client["React + Vite Frontend"]
-    User -->|Paste Job Descriptions| Client
-
-    Client -->|1. Extract Text & Base64| Server["Express API Server"]
-    Server -->|PDF-Parse / Mammoth| Server
-
-    Client -->|2. Request Analysis / Comparison| Server
-    Server -->|Multimodal Prompt & Schema| Gemini["Google Gemini AI"]
-    Gemini -->|Structured JSON Output| Server
-
-    Server -->|Zod Validation| Server
-    Server -->|Persist Analysis Doc| MongoDB[("MongoDB Database")]
-    Server -->|Validated Results| Client
-
-    Client -->|Render Dashboards & Bullet Rewrites| User
-    Client -->|Generate PDF Audit Report| PDF["Downloadable PDF"]
+```sh
+npm ci --prefix client
+npm ci --prefix server
 ```
 
----
+Copy server/.env.example to server/.env if you have no local configuration. Set MONGODB_URI, GEMINI_API_KEY and GEMINI_MODEL. Use a model available to your account that accepts PDFs and JSON output. Set CLIENT_URL to exact allowed origins, separated by commas. Keep all secrets server-side.
 
-## 🛠️ Tech Stack
+Run `npm run server` and `npm run dev` in separate terminals. Open http://localhost:5173 and register a username. The development server proxies /api to port 5000. Use VITE_API_URL only for separate API hosting.
 
-| Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Frontend Framework** | [React 18](https://reactjs.org/) + [Vite 5](https://vitejs.dev/) | High-performance reactive user interface |
-| **Styling** | [Tailwind CSS 3](https://tailwindcss.com/) | CareerLens SaaS theme (light canvas dashboard with a dark sidebar layout) |
-| **Data Visualization** | [Recharts](https://recharts.org/) | Progressive score progression graphs and analytics |
-| **Icons** | [Lucide React](https://lucide.dev/) | Clean, modern UI iconography |
-| **PDF Generation** | [jsPDF](https://github.com/parallax/jsPDF) | Client-side exportable audit reports |
-| **Backend Server** | [Node.js](https://nodejs.org/) + [Express 4](https://expressjs.com/) | RESTful API server & file processing |
-| **AI Engine** | [@google/generative-ai](https://www.npmjs.com/package/@google/generative-ai) | Google Gemini Flash multimodal intelligence |
-| **File Parsing** | [pdf-parse](https://www.npmjs.com/package/pdf-parse), [mammoth](https://www.npmjs.com/package/mammoth), [multer](https://www.npmjs.com/package/multer) | PDF/DOCX text extraction & memory buffering |
-| **Database & ODM** | [MongoDB](https://www.mongodb.com/) + [Mongoose](https://mongoosejs.com/) | Document persistence with connection retry logic |
-| **Schema Validation** | [Zod](https://zod.dev/) | Strict runtime schema validation for AI JSON payloads |
+## Verification
 
----
-
-## 📁 Project Structure
-
-```text
-ai-resume-analyzer/
-├── api/
-│   └── index.js                 # Serverless bridge for Vercel deployment
-├── client/                      # React frontend application
-│   ├── public/                  # Static assets and favicons
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── BulletRewrites.jsx   # Bullet point improvement cards with rationale
-│   │   │   ├── CompareResumes.jsx   # Side-by-side version comparison
-│   │   │   ├── FeedbackList.jsx     # ATS warnings, formatting issues & strengths
-│   │   │   ├── FileUpload.jsx       # Drag-and-drop resume uploader with preview
-│   │   │   ├── History.jsx          # History drawer with score trends & deletion
-│   │   │   ├── MultiJobMatch.jsx    # Multi-role matching tabs & skill breakdown
-│   │   │   ├── ResultSkeleton.jsx   # Loading state skeleton loader
-│   │   │   ├── ScoreCard.jsx        # Overall score & category badges
-│   │   │   └── SkillChips.jsx       # Matched vs missing skill tags
-│   │   ├── utils/
-│   │   │   └── generatePdfReport.js # Client-side PDF export utility
-│   │   ├── api.js                   # Client API request helpers & error handling
-│   │   ├── App.jsx                  # Main application container
-│   │   ├── index.css                # Tailwind CSS and glassmorphic styles
-│   │   └── main.jsx                 # React root entry point
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── vite.config.js
-├── server/                      # Node.js Express API backend
-│   ├── models/
-│   │   └── Analysis.js          # Mongoose schema & model definition
-│   ├── routes/
-│   │   └── analysis.js          # API endpoints (/analyze, /compare, /history)
-│   ├── schemas/
-│   │   └── analysisSchema.js    # Zod validation schemas for AI responses
-│   ├── utils/
-│   │   └── extractText.js       # PDF and DOCX text extraction utilities
-│   ├── db.js                    # Database connection manager with auto-reconnect
-│   ├── index.js                 # Express server bootstrap & middleware
-│   ├── package.json
-│   └── .env.example
-├── vercel.json                  # Monorepo build and API rewrite routing config
-├── package.json                 # Monorepo root scripts
-└── README.md
+```sh
+npm --prefix server test
+npm --prefix client test
+npm run build
 ```
 
----
+Install both dependency trees before testing. Integration tests use an isolated MongoDB process and simulated Gemini responses. The first run may download MongoDB. To use an installed binary, set MONGOMS_SYSTEM_BINARY and MONGOMS_VERSION. CI runs both suites, the production build and dependency checks.
 
-## 🚀 Quick Start
+## Data handling and migration
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v18.0.0 or higher)
-- [npm](https://www.npmjs.com/) or [yarn](https://yarnpkg.com/)
-- [MongoDB](https://www.mongodb.com/atlas/database) instance (local or MongoDB Atlas cluster URI)
-- [Google Gemini API Key](https://aistudio.google.com/app/apikey)
+- The browser keeps the bearer token in memory. Refreshing loses the local token. Sign-out revokes the server session. Sessions expire after eight hours. Usernames are local accounts without password recovery.
+- Selecting a file sends it to the API for text extraction. Analysis sends resume text, PDF bytes when available, and job descriptions to Gemini. DOCX files use extracted text. Scans with no extracted text use Gemini transcription. Review the provider's retention terms before processing personal data.
+- Saving is off by default. Saved reports include the filename, derived keywords, coaching excerpts and a fingerprint for reuse within that account. Full source documents and raw resume fields are excluded. Comparisons are transient. Expired reports disappear from queries immediately and MongoDB TTL indexes remove them asynchronously.
+- Legacy rows without an owner remain inaccessible and have no automatic expiration. Before rollout, back up and inventory them, restrict access to the old deployment and arrange an authorized migration or deletion. Never assign old records by filename. The old API allowed global access. Review historical access logs if it was public.
 
----
+## Operational checks
 
-### Step 1: Clone Repository
-```bash
-git clone https://github.com/Srujanhariwal18/AI-Resume-Analyzer.git
-cd AI-Resume-Analyzer
-```
+Run `node server/load-check.js` from the root after installing dependencies. It starts a temporary database, sends eight concurrent synthetic analyses and 60 history reads in batches of 12, and reports latency. Gemini is simulated to isolate API and database performance. Use staging for capacity planning.
 
----
+Run `node migrate.js` from server to count unowned records in the configured database. Verify the target, back up data, disable old API access and restrict archive permissions before using `node migrate.js --apply`. This moves each unowned row to legacy_resume_quarantine in a transaction, preserving its ID and contents. A replica set or sharded deployment with transaction support is required. The script leaves owned rows intact and can resume after interruption. Quarantined records require a separate retention decision.
 
-### Step 2: Configure Environment Variables
+## Scoring
 
-#### 1. Backend Configuration (`server/.env`)
-Create a `.env` file in the `server` directory:
-```bash
-cp server/.env.example server/.env
-```
-Populate the values:
-```env
-# Required: Google Gemini API Key
-GEMINI_API_KEY=your_gemini_api_key_here
+The text rubric awards up to 15 points for contact fields, 30 for sections, 20 for quantified lines, 20 for bullets or action verbs and 15 for line length. With usable first-role keywords these weights scale to 80 points and unique keyword coverage contributes 20. Each component is rounded separately. English headings and simple text rules can miss valid experience. Comparisons show line additions and removals with whitespace trimmed, up to 30 each.
 
-# Required: MongoDB Connection String
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/resume-analyzer?retryWrites=true&w=majority
+Role estimates weight Gemini hard skills at 50%, soft skills at 20% and experience at 30%. The server checks proposed skill names against the job and resume. It discards rewrites with unsupported numeric values. Verify factual claims manually. Scores have no demonstrated correlation with hiring decisions. Before making accuracy claims, evaluate repeated live runs on labeled, consented examples across industries and experience levels.
 
-# Optional: Server Port (default 5000)
-PORT=5000
+## API
 
-# Optional: Frontend Client URL for CORS
-CLIENT_URL=http://localhost:5173
-```
+Register or log in with JSON fields name and password at POST /api/auth/register or /api/auth/login. Send Authorization Bearer tokens on protected calls. POST /api/auth/logout ends the session.
 
-#### 2. Frontend Configuration (`client/.env.development`)
-Create a `.env.development` file in the `client` directory:
-```bash
-cp client/.env.example client/.env.development
-```
-```env
-VITE_API_URL=http://localhost:5000/api
-```
+| Route | Input |
+|---|---|
+| POST /api/extract-text | One multipart resume, rate limited, independent of MongoDB |
+| POST /api/analyze | Multipart resume or resumeText, jobs as a JSON array string, optional save string true |
+| POST /api/compare | Two multipart resume fields and zero or one job in jobs |
+| GET /api/history | Optional before cursor from the previous page's next field |
+| GET or DELETE /api/history/:id | One owned report |
+| DELETE /api/history | Clear the current user's reports |
+| GET /health | Checks database connectivity and presence of model configuration |
 
----
+Files are limited to 5 MiB each, PDFs to 20 pages, resume text to 60,000 characters and each job to 12,000 characters. Daily AI budgets reset at UTC midnight and allow 20 units per account, 60 per IP and 500 globally. Analysis costs one unit and comparison costs two. Failed provider calls can consume units. Additional short-term limits apply per process.
 
-### Step 3: Install Dependencies & Run Locally
+## Deployment checklist
 
-#### Option A: Running with Monorepo Root Scripts (Recommended)
-```bash
-# Install dependencies across both client and server
-cd server && npm install && cd ../client && npm install && cd ..
-
-# Terminal 1: Start Backend Server
-npm run server
-
-# Terminal 2: Start Frontend Development Server
-npm run dev
-```
-
-#### Option B: Running Independently
-
-**Start Backend:**
-```bash
-cd server
-npm install
-npm run dev
-```
-*Backend runs on `http://localhost:5000`*
-
-**Start Frontend:**
-```bash
-cd client
-npm install
-npm run dev
-```
-*Frontend runs on `http://localhost:5173`*
-
----
-
-## ⚙️ Environment Variables
-
-### Backend (`server/.env`)
-| Variable | Required | Default | Description |
-| :--- | :---: | :--- | :--- |
-| `GEMINI_API_KEY` | **Yes** | — | Google Gemini API Key from Google AI Studio |
-| `MONGODB_URI` | **Yes** | — | MongoDB connection string (Atlas or local) |
-| `PORT` | No | `5000` | Port for the Express server to listen on |
-| `CLIENT_URL` | No | `http://localhost:5173` | Allowed CORS origin for frontend client |
-
-### Frontend (`client/.env.development` / `.env.production`)
-| Variable | Required | Default | Description |
-| :--- | :---: | :--- | :--- |
-| `VITE_API_URL` | No | `/api` | Base URL for API requests (e.g., `https://ai-resume-analyzer-y3m2.onrender.com/api` or `http://localhost:5000/api`) |
-
----
-
-## 📡 API Endpoints
-
-| Method | Endpoint | Description | Request Body / Params |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/` | API status and database health | None |
-| `GET` | `/health` | Server healthcheck endpoint | None |
-| `POST` | `/api/extract-text` | Extract text and base64 from PDF/DOCX | `multipart/form-data` with `resume` file |
-| `POST` | `/api/analyze` | Run ATS audit and multi-job semantic match | `{ resumeFileName, resumeText, jobDescriptions, fileBase64, mimeType }` |
-| `POST` | `/api/compare` | Side-by-side comparison of two resume versions | `{ resume1: { ... }, resume2: { ... }, jobDescription }` |
-| `GET` | `/api/history` | List recent analysis summaries (top 20) | None |
-| `GET` | `/api/history/:id` | Fetch full analysis record by ID | URL parameter `:id` |
-| `DELETE` | `/api/history/:id` | Delete a specific analysis record | URL parameter `:id` |
-| `DELETE` | `/api/history` | Clear all analysis history records | None |
-
----
-
-## 🚢 Deployment
-
-### Recommended: Vercel (Frontend) + Render (Backend)
-
-#### 1. Backend on Render
-- **Repository**: Connect your GitHub repository.
-- **Root Directory**: `server`
-- **Environment**: `Node`
-- **Build Command**: `npm install`
-- **Start Command**: `npm start`
-- **Environment Variables**:
-  - `GEMINI_API_KEY`: Your Google Gemini API key.
-  - `MONGODB_URI`: Your MongoDB Atlas connection URI.
-  - `PORT`: `5000` (or leave default assigned by Render).
-
-#### 2. Frontend on Vercel
-- **Repository**: Connect your GitHub repository.
-- **Root Directory**: `client`
-- **Framework Preset**: `Vite`
-- **Build Command**: `npm run build`
-- **Output Directory**: `dist`
-- **Environment Variables**:
-  - `VITE_API_URL`: `https://ai-resume-analyzer-y3m2.onrender.com/api` (points to your deployed Render API)
-
-### Alternative: All-in-One Vercel (Frontend & Serverless API)
-The repository includes a ready-to-use [`vercel.json`](file:///d:/Projects/Ai%20resume%20analyzer/vercel.json) and serverless bridge [`api/index.js`](file:///d:/Projects/Ai%20resume%20analyzer/api/index.js).
-
-1. Import your repository root to [Vercel](https://vercel.com).
-2. Set the **Framework Preset** to `Vite`.
-3. Add Environment Variables in the Vercel Dashboard:
-   - `GEMINI_API_KEY`: Your Google Gemini API Key.
-   - `MONGODB_URI`: Your MongoDB Atlas URI.
-4. Deploy! Vercel will build the client bundle and route `/api/*` requests to the Express serverless function.
-
----
-
-## ❓ Troubleshooting & FAQ
-
-<details>
-<summary><b>1. "File is too large" error during resume upload</b></summary>
-The maximum file size limit is configured to <b>5 MB</b> in <code>server/routes/analysis.js</code> to optimize parsing speed and memory usage. Compress your PDF or export a standard document version.
-</details>
-
-<details>
-<summary><b>2. MongoDB Connection Issues / Timeout</b></summary>
-Ensure that your MongoDB Atlas cluster has <b>Network Access</b> configured to allow connections from your IP address (or <code>0.0.0.0/0</code> for cloud deployments). Check that your credentials in <code>MONGODB_URI</code> are properly URL-encoded.
-</details>
-
-<details>
-<summary><b>3. Render Free Tier Cold Starts</b></summary>
-If hosting on Render's free tier, the backend server will sleep after 15 minutes of inactivity. The client includes automatic cold-start detection and will prompt you if the server takes ~50s to wake up on the first request.
-</details>
-
-<details>
-<summary><b>4. Gemini API Key Quota / Invalid Key</b></summary>
-Ensure you have generated a valid Gemini API key from <a href="https://aistudio.google.com/app/apikey">Google AI Studio</a> and added it to <code>server/.env</code> under <code>GEMINI_API_KEY</code>.
-</details>
-
----
-
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome!
-
-1. Fork the project.
-2. Create your feature branch: `git checkout -b feature/AmazingFeature`
-3. Commit your changes: `git commit -m 'Add some AmazingFeature'`
-4. Push to the branch: `git push origin feature/AmazingFeature`
-5. Open a Pull Request.
-
----
+1. Use a long-running Node host with child processes enabled. Build with npm run build and start npm run server with NODE_ENV=production. Express serves client/dist on the same origin. For split hosting deploy client separately with VITE_API_URL pointing to the Node host. Avoid the legacy root serverless setup for file processing.
+2. Configure TLS, a restricted database account with index creation permissions, and exact CLIENT_URL values. Verify unique and TTL indexes. Set TRUST_PROXY_HOPS only to the verified number of trusted reverse proxies and prevent direct bypass of the proxy.
+3. Allow 12 MiB multipart requests and at least 100 seconds upstream. Apply host memory and concurrency limits. Monitor request IDs, latency, 429 and 5xx counts. Avoid logging request bodies, authorization headers or model responses.
+4. In staging verify /health, registration, logout, isolation, PDF and DOCX parsing, scanning, three-role reports, deletion and comparison with synthetic inputs. Confirm real provider authentication and output quality separately. Load test the expected concurrency and configure billing alerts. Roll back only to a version with owner-scoped access.
 
 ## 📄 License
 

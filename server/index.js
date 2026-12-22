@@ -1,109 +1,88 @@
 import "dotenv/config";
-import cors from "cors";
+import { fileURLToPath } from "node:url";
 import express from "express";
-import { connectDB, databaseStatus } from "./db.js";
-import analysisRoutes from "./routes/analysis.js";
+import cors from "cors";
+import helmet from "helmet";
+import multer from "multer";
+import { ZodError } from "zod";
+import { randomUUID } from "node:crypto";
+import { connectDB } from "./db.js";
+import { auth, limit } from "./security.js";
+import analysis from "./routes/analysis.js";
 
 const app = express();
-const PORT = Number(process.env.PORT) || 5000;
-
-// Enable CORS for all origins with full method and header support
+if (process.env.TRUST_PROXY_HOPS)
+  app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
+const origins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((s) => s.trim());
 app.use(
-  cors({
-    origin: true,
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"],
-  })
+  helmet(),
+  cors({ origin: origins, methods: ["GET", "POST", "DELETE"] }),
 );
-app.options("*", cors());
-
-app.use(express.json({ limit: "10mb" }));
-
-// Middleware to ensure DB connection is ready
-app.use(async (_req, _res, next) => {
+app.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const id = randomUUID(),
+    start = Date.now();
+  res.set("X-Request-Id", id);
+  if (process.env.NODE_ENV === "production")
+    res.on("finish", () =>
+      console.log(
+        JSON.stringify({
+          id,
+          method: req.method,
+          route: req.route?.path,
+          status: res.statusCode,
+          ms: Date.now() - start,
+        }),
+      ),
+    );
+  next();
+});
+if (process.env.NODE_ENV === "production")
+  app.use(
+    express.static(fileURLToPath(new URL("../client/dist/", import.meta.url))),
+  );
+app.get("/", (_, res) => res.json({ service: "CareerLens" }));
+app.get(["/health", "/api/health"], async (_, res) => {
   try {
     await connectDB();
-    next();
-  } catch (err) {
-    console.error("Database connection failed during request:", err.message);
-    next(err);
+    if (!process.env.GEMINI_API_KEY || !process.env.GEMINI_MODEL) throw Error();
+    res.json({ status: "ready" });
+  } catch {
+    res.status(503).json({ status: "degraded" });
   }
 });
-
-// Root ping endpoint
-app.get("/", (_req, res) => {
-  const database = databaseStatus();
-  res.json({
-    status: "ok",
-    message: "AI Resume Analyzer Backend API is running.",
-    database,
-  });
-});
-
-// Health check endpoints
-app.get("/health", (_req, res) => {
-  const database = databaseStatus();
-  res.status(database.connected ? 200 : 503).json({
-    status: database.connected ? "ok" : "degraded",
-    database,
-  });
-});
-
-app.get("/api/health", (_req, res) => {
-  const database = databaseStatus();
-  res.status(database.connected ? 200 : 503).json({
-    status: database.connected ? "ok" : "degraded",
-    database,
-  });
-});
-
-// Mount API routes
-app.use("/api", analysisRoutes);
-
-// 404 handler
-app.use((req, res) => {
-  res.status(404).json({
-    error: `Route not found: ${req.method} ${req.originalUrl}`,
-  });
-});
-
-// Global error handler (always returns JSON with CORS)
-app.use((err, _req, res, _next) => {
-  console.error("Server Error:", err);
-  const status = err.statusCode || err.status || 500;
-  res.status(status).json({
-    error: err.message || "An unexpected server error occurred.",
-  });
-});
-
-async function connectDatabase() {
-  try {
-    await connectDB();
-  } catch (error) {
-    console.error(`MongoDB unavailable: ${error.message}`);
+app.use("/api", limit(90), express.json({ limit: "512kb" }));
+app.use("/api/auth", auth);
+app.use("/api", analysis);
+app.use((_, res) => res.status(404).json({ error: "Route not found." }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  let status = err.publicStatus || 500,
+    message = err.publicStatus
+      ? err.message
+      : "Request failed. Please try again.";
+  if (err instanceof ZodError || err.type === "entity.parse.failed") {
+    status = 400;
+    message = "Invalid input. Check the fields and their lengths.";
   }
+  if (err instanceof multer.MulterError) {
+    status = 400;
+    message = "Invalid upload.";
+  }
+  if (err.code === "LIMIT_FILE_SIZE" || err.type === "entity.too.large") {
+    status = 413;
+    message = "Request too large. Each file must be at most 5 MB.";
+  }
+  if (status >= 500)
+    console.error(
+      JSON.stringify({ id: res.get("X-Request-Id"), status, type: err.name }),
+    );
+  res.status(status).json({ error: message });
+});
+if (!process.env.VERCEL && process.env.NODE_ENV !== "test") {
+  const server = app.listen(Number(process.env.PORT) || 5000);
+  server.requestTimeout = 30000;
 }
-
-// Recover automatically from a temporary network outage.
-setInterval(() => {
-  if (!databaseStatus().connected) {
-    connectDatabase();
-  }
-}, 30_000).unref();
-
-if (!process.env.VERCEL) {
-  async function start() {
-    try {
-      await connectDB();
-      console.log("Database connected successfully.");
-    } catch (error) {
-      console.error(`Initial database connection pending/failed: ${error.message}`);
-    }
-    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-  }
-  start();
-}
-
 export default app;
-

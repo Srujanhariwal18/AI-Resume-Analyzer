@@ -8,6 +8,7 @@ export default function FileUpload({ file, onFileSelect, onFileRemove }) {
     const selected = e.target.files?.[0];
     if (selected && onFileSelect) {
       onFileSelect(selected);
+      e.target.value = "";
     }
   };
 
@@ -53,13 +54,18 @@ export default function FileUpload({ file, onFileSelect, onFileRemove }) {
         onChange={handleFileChange}
       />
 
-      <label htmlFor="resume-file-input" className="cursor-pointer block w-full">
+      <label
+        htmlFor="resume-file-input"
+        className="cursor-pointer block w-full"
+      >
         {file ? (
           <div className="flex items-center justify-between gap-3 p-3 bg-white rounded-xl border border-slate-200 shadow-sm">
             <div className="flex items-center gap-3 min-w-0">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  isPdf ? "bg-rose-50 text-rose-600 border border-rose-100" : "bg-blue-50 text-blue-600 border border-blue-100"
+                  isPdf
+                    ? "bg-rose-50 text-rose-600 border border-rose-100"
+                    : "bg-blue-50 text-blue-600 border border-blue-100"
                 }`}
               >
                 <FileText className="w-5 h-5" />
@@ -74,7 +80,8 @@ export default function FileUpload({ file, onFileSelect, onFileRemove }) {
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
-                  <CheckCircle2 className="w-3 h-3" /> {formatFileSize(file.size)} · Ready
+                  <CheckCircle2 className="w-3 h-3" />{" "}
+                  {formatFileSize(file.size)} · Ready
                 </p>
               </div>
             </div>
@@ -94,7 +101,7 @@ export default function FileUpload({ file, onFileSelect, onFileRemove }) {
                   Drop your resume here
                 </p>
                 <p className="text-xs text-slate-400 mt-0.5 font-medium">
-                  PDF or DOCX · up to 10 MB
+                  PDF or DOCX · up to 5 MB
                 </p>
               </div>
             </div>
@@ -105,6 +112,15 @@ export default function FileUpload({ file, onFileSelect, onFileRemove }) {
           </div>
         )}
       </label>
+      {file && (
+        <button
+          type="button"
+          className="mt-3 text-xs text-blue-700"
+          onClick={onFileRemove}
+        >
+          Remove file
+        </button>
+      )}
     </div>
   );
 }

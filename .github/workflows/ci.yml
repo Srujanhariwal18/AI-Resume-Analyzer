@@ -1,0 +1,23 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MONGOMS_VERSION: "8.0.12"
+      MONGOMS_DISABLE_POSTINSTALL: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix client
+      - run: npm ci --prefix server
+      - run: npm --prefix server test
+      - run: npm --prefix client test
+      - run: npm run build
+      - run: npm --prefix server audit --audit-level=high
+      - run: npm --prefix client audit --audit-level=high

@@ -40,7 +40,11 @@ export function generatePdfReport(result) {
     month: "long",
     day: "numeric",
   });
-  doc.text(`File: ${result.resumeFileName || "Resume"} | Generated: ${dateStr}`, margin, 21);
+  doc.text(
+    `File: ${result.resumeFileName || "Resume"} | Generated: ${dateStr}`,
+    margin,
+    21,
+  );
 
   y = 36;
 
@@ -108,6 +112,7 @@ export function generatePdfReport(result) {
     items.forEach((item) => {
       checkNewPage(10);
       const lines = doc.splitTextToSize(`• ${item}`, contentWidth - 4);
+      checkNewPage(lines.length * 4.5);
       doc.text(lines, margin + 2, y);
       y += lines.length * 4.5;
     });
@@ -117,17 +122,22 @@ export function generatePdfReport(result) {
 
   renderSection("Resume Strengths", result.strengths, [16, 185, 129]);
   renderSection("ATS Structural Warnings", result.atsWarnings, [239, 68, 68]);
-  renderSection("Formatting & Visual Layout Issues", result.formattingIssues, [245, 158, 11]);
+  renderSection(
+    "Formatting & Visual Layout Issues",
+    result.formattingIssues,
+    [245, 158, 11],
+  );
 
   // Skill Matching Breakdown
   if (result.jobMatch || (result.jobMatches && result.jobMatches.length > 0)) {
-    const mainMatch = result.jobMatch || result.jobMatches[0];
-    if (mainMatch) {
+    for (const mainMatch of result.jobMatches?.length
+      ? result.jobMatches
+      : [result.jobMatch]) {
       checkNewPage(35);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(12);
       doc.setTextColor(79, 70, 229);
-      doc.text("Skill Match Breakdown", margin, y);
+      doc.text(mainMatch.title + " - " + mainMatch.matchScore + "%", margin, y);
       y += 4;
       doc.setDrawColor(226, 232, 240);
       doc.line(margin, y, margin + contentWidth, y);
@@ -145,6 +155,7 @@ export function generatePdfReport(result) {
         doc.setTextColor(51, 65, 85);
         const matchedText = mainMatch.matchedSkills.join(", ");
         const lines = doc.splitTextToSize(matchedText, contentWidth - 4);
+        checkNewPage(lines.length * 4);
         doc.text(lines, margin + 2, y);
         y += lines.length * 4 + 3;
       }
@@ -162,6 +173,7 @@ export function generatePdfReport(result) {
         doc.setTextColor(51, 65, 85);
         const missingText = mainMatch.missingSkills.join(", ");
         const lines = doc.splitTextToSize(missingText, contentWidth - 4);
+        checkNewPage(lines.length * 4);
         doc.text(lines, margin + 2, y);
         y += lines.length * 4 + 3;
       }
@@ -187,11 +199,21 @@ export function generatePdfReport(result) {
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(226, 232, 240);
 
-      const origLines = doc.splitTextToSize(`Original: ${bullet.original}`, contentWidth - 10);
-      const suggLines = doc.splitTextToSize(`Suggested: ${bullet.suggested}`, contentWidth - 10);
-      const reasonLines = doc.splitTextToSize(`Reason: ${bullet.reason}`, contentWidth - 10);
+      const origLines = doc.splitTextToSize(
+        `Original: ${bullet.original}`,
+        contentWidth - 10,
+      );
+      const suggLines = doc.splitTextToSize(
+        `Suggested: ${bullet.suggested}`,
+        contentWidth - 10,
+      );
+      const reasonLines = doc.splitTextToSize(
+        `Reason: ${bullet.reason}`,
+        contentWidth - 10,
+      );
 
-      const boxHeight = (origLines.length + suggLines.length + reasonLines.length) * 4 + 8;
+      const boxHeight =
+        (origLines.length + suggLines.length + reasonLines.length) * 4 + 8;
       checkNewPage(boxHeight + 5);
 
       doc.roundedRect(margin, y, contentWidth, boxHeight, 2, 2, "FD");
@@ -223,9 +245,16 @@ export function generatePdfReport(result) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
-    doc.text(`Page ${i} of ${totalPages} • AI Resume Analyzer`, margin, pageHeight - 8);
+    doc.text(
+      `Page ${i} of ${totalPages} • AI Resume Analyzer`,
+      margin,
+      pageHeight - 8,
+    );
   }
 
-  const cleanName = (result.resumeFileName || "Resume").replace(/\.[^/.]+$/, "");
+  const cleanName = (result.resumeFileName || "Resume").replace(
+    /\.[^/.]+$/,
+    "",
+  );
   doc.save(`${cleanName}_Analysis_Report.pdf`);
 }

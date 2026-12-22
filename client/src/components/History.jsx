@@ -42,7 +42,12 @@ function ScoreTrendTooltip({ active, payload, label }) {
   return null;
 }
 
-export default function History({ onSelect, refreshTrigger, onDelete, onClearAll }) {
+export default function History({
+  onSelect,
+  refreshTrigger,
+  onDelete,
+  onClearAll,
+}) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -60,15 +65,19 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
     }, 3500);
   };
 
-  const fetchHistory = () => {
+  const [cursor, setCursor] = useState(null);
+  const fetchHistory = (more = false) => {
     const currentGen = ++requestGenRef.current;
     setLoading(true);
     setError(null);
 
-    getHistory()
+    getHistory(more === true ? cursor : null)
       .then((data) => {
         if (currentGen === requestGenRef.current) {
-          setHistory(data);
+          setCursor(data.next);
+          setHistory((prev) =>
+            more === true ? [...prev, ...data.items] : data.items,
+          );
           setLoading(false);
         }
       })
@@ -130,7 +139,9 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
   if (error) {
     return (
       <div className="saas-card rounded-2xl p-6 text-center space-y-3">
-        <p className="text-xs text-rose-600 font-display font-semibold">{error}</p>
+        <p className="text-xs text-rose-600 font-display font-semibold">
+          {error}
+        </p>
         <button
           type="button"
           onClick={fetchHistory}
@@ -164,9 +175,11 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
         )}
         <div className="saas-card rounded-2xl p-8 text-center space-y-2">
           <HistoryIcon className="w-8 h-8 text-slate-300 mx-auto" />
-          <p className="text-xs font-bold text-slate-700 font-display">No past resume audits recorded yet.</p>
+          <p className="text-xs font-bold text-slate-700 font-display">
+            No past resume audits recorded yet.
+          </p>
           <p className="text-[11px] text-slate-500">
-            Upload your resume above to start tracking your ATS optimization score over time.
+            Select Save report when analyzing to track your scores here.
           </p>
         </div>
       </div>
@@ -174,19 +187,19 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
   }
 
   // Chart data
-  const chartData = [...history]
-    .reverse()
-    .map((item) => ({
-      date: new Date(item.createdAt).toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-      }),
-      score: item.overallScore,
-      file: item.resumeFileName,
-    }));
+  const chartData = [...history].reverse().map((item) => ({
+    date: new Date(item.createdAt).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    }),
+    score: item.overallScore,
+    file: item.resumeFileName,
+  }));
 
   const allScores = chartData.map((d) => d.score);
-  const avgScore = Math.round(allScores.reduce((sum, s) => sum + s, 0) / allScores.length);
+  const avgScore = Math.round(
+    allScores.reduce((sum, s) => sum + s, 0) / allScores.length,
+  );
   const maxScore = Math.max(...allScores);
 
   return (
@@ -204,7 +217,9 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
                 {history.length}
               </span>
             </h3>
-            <p className="text-xs text-slate-500">Click any past audit to view full insights and export reports</p>
+            <p className="text-xs text-slate-500">
+              Click any past audit to view full insights and export reports
+            </p>
           </div>
         </div>
 
@@ -214,7 +229,11 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
           disabled={clearing}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-all cursor-pointer disabled:opacity-50 self-start sm:self-auto"
         >
-          {clearing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+          {clearing ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Trash2 className="w-3.5 h-3.5" />
+          )}
           <span>Clear History</span>
         </button>
       </div>
@@ -242,7 +261,10 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
         <div className="saas-card rounded-2xl p-4 border border-rose-300 bg-rose-50/50 space-y-3">
           <div className="flex items-center gap-2 text-rose-800 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>Are you sure you want to permanently clear all {history.length} audit records?</span>
+            <span>
+              Are you sure you want to permanently clear all {history.length}{" "}
+              audit records?
+            </span>
           </div>
           <div className="flex items-center justify-end gap-2">
             <button
@@ -271,19 +293,25 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
           <span className="text-[10px] text-slate-500 uppercase tracking-wider font-display font-semibold block">
             Average Score
           </span>
-          <span className="font-display font-extrabold text-lg text-blue-600">{avgScore}</span>
+          <span className="font-display font-extrabold text-lg text-blue-600">
+            {avgScore}
+          </span>
         </div>
         <div className="saas-card p-3.5 rounded-xl text-center">
           <span className="text-[10px] text-slate-500 uppercase tracking-wider font-display font-semibold block">
             Highest Score
           </span>
-          <span className="font-display font-extrabold text-lg text-emerald-600">{maxScore}</span>
+          <span className="font-display font-extrabold text-lg text-emerald-600">
+            {maxScore}
+          </span>
         </div>
         <div className="saas-card p-3.5 rounded-xl text-center col-span-2 sm:col-span-1">
           <span className="text-[10px] text-slate-500 uppercase tracking-wider font-display font-semibold block">
             Total Audits
           </span>
-          <span className="font-display font-extrabold text-lg text-slate-800">{history.length}</span>
+          <span className="font-display font-extrabold text-lg text-slate-800">
+            {history.length}
+          </span>
         </div>
       </div>
 
@@ -300,9 +328,21 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
           </div>
 
           <ResponsiveContainer width="100%" height={130}>
-            <LineChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#94A3B8" }} axisLine={false} tickLine={false} />
+            <LineChart
+              data={chartData}
+              margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+            >
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="#F1F5F9"
+                vertical={false}
+              />
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 10, fill: "#94A3B8" }}
+                axisLine={false}
+                tickLine={false}
+              />
               <YAxis
                 domain={[0, 100]}
                 tick={{ fontSize: 10, fill: "#94A3B8" }}
@@ -311,13 +351,22 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
                 ticks={[0, 50, 75, 100]}
               />
               <Tooltip content={<ScoreTrendTooltip />} />
-              <ReferenceLine y={75} stroke="rgba(16, 185, 129, 0.4)" strokeDasharray="4 4" />
+              <ReferenceLine
+                y={75}
+                stroke="rgba(16, 185, 129, 0.4)"
+                strokeDasharray="4 4"
+              />
               <Line
                 type="monotone"
                 dataKey="score"
                 stroke="#2563EB"
                 strokeWidth={2.5}
-                dot={{ r: 4, fill: "#2563EB", strokeWidth: 2, stroke: "#FFFFFF" }}
+                dot={{
+                  r: 4,
+                  fill: "#2563EB",
+                  strokeWidth: 2,
+                  stroke: "#FFFFFF",
+                }}
                 activeDot={{ r: 6, fill: "#1D4ED8", strokeWidth: 0 }}
               />
             </LineChart>
@@ -328,12 +377,15 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
       {/* History List */}
       <div className="saas-card rounded-2xl divide-y divide-slate-100 overflow-hidden">
         {history.map((item) => {
-          const formattedDate = new Date(item.createdAt).toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          });
+          const formattedDate = new Date(item.createdAt).toLocaleDateString(
+            undefined,
+            {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            },
+          );
 
           const score = item.overallScore;
           let scoreBadge = "text-rose-700 bg-rose-50 border-rose-200";
@@ -350,7 +402,9 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
             <div
               key={item._id}
               className={`w-full px-5 py-4 flex items-center justify-between transition-all group ${
-                isDeleting ? "opacity-40 pointer-events-none bg-rose-50" : "hover:bg-slate-50/70"
+                isDeleting
+                  ? "opacity-40 pointer-events-none bg-rose-50"
+                  : "hover:bg-slate-50/70"
               }`}
             >
               <div
@@ -374,7 +428,10 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
               <div className="flex items-center gap-3 shrink-0">
                 {item.jobMatch?.matchScore != null && (
                   <span className="text-xs text-slate-500 hidden sm:inline font-medium">
-                    Match: <strong className="text-slate-800 font-bold">{item.jobMatch.matchScore}%</strong>
+                    Match:{" "}
+                    <strong className="text-slate-800 font-bold">
+                      {item.jobMatch.matchScore}%
+                    </strong>
                   </span>
                 )}
 
@@ -387,10 +444,14 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
 
                 {isConfirming ? (
                   <div className="flex items-center gap-1 bg-white border border-rose-200 rounded-lg p-1">
-                    <span className="text-[10px] text-rose-700 font-bold px-1">Delete?</span>
+                    <span className="text-[10px] text-rose-700 font-bold px-1">
+                      Delete?
+                    </span>
                     <button
                       type="button"
-                      onClick={(e) => handleDeleteItem(e, item._id, item.resumeFileName)}
+                      onClick={(e) =>
+                        handleDeleteItem(e, item._id, item.resumeFileName)
+                      }
                       className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
                     >
                       Yes
@@ -437,6 +498,9 @@ export default function History({ onSelect, refreshTrigger, onDelete, onClearAll
           );
         })}
       </div>
+      {cursor && (
+        <button onClick={() => fetchHistory(true)}>Load older reports</button>
+      )}
     </div>
   );
 }

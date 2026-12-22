@@ -14,18 +14,6 @@ export function databaseStatus() {
   };
 }
 
-export function ensureDatabase() {
-  if (isDatabaseConnected()) {
-    return;
-  }
-
-  const error = new Error(
-    "Database is unavailable. Verify MONGODB_URI and MongoDB Atlas Network Access, then restart the server."
-  );
-  error.statusCode = 503;
-  throw error;
-}
-
 export async function connectDB() {
   if (isDatabaseConnected()) {
     return mongoose.connection;
@@ -38,7 +26,7 @@ export async function connectDB() {
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
     throw new Error(
-      "MONGODB_URI is required. Add a valid MongoDB connection string to the server environment."
+      "MONGODB_URI is required. Add a valid MongoDB connection string to the server environment.",
     );
   }
 
@@ -49,15 +37,9 @@ export async function connectDB() {
       serverSelectionTimeoutMS: 10_000,
       connectTimeoutMS: 10_000,
     })
-    .then((connection) => {
-      console.log(
-        `MongoDB connected to ${connection.connection.host}/${connection.connection.name}`
-      );
-      return connection;
-    })
-    .catch((error) => {
+    .then(() => mongoose.connection)
+    .finally(() => {
       connectionPromise = null;
-      throw new Error(`MongoDB connection failed: ${error.message}`);
     });
 
   return connectionPromise;
