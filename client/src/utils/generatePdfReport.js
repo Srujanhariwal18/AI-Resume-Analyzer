@@ -120,7 +120,7 @@ export function generatePdfReport(result) {
     y += 4;
   };
 
-  renderSection("Resume Strengths", result.strengths, [16, 185, 129]);
+  renderSection("Readiness breakdown", result.strengths, [16, 185, 129]);
   renderSection("ATS Structural Warnings", result.atsWarnings, [239, 68, 68]);
   renderSection(
     "Text Formatting Issues",
@@ -245,11 +245,7 @@ export function generatePdfReport(result) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
-    doc.text(
-      `Page ${i} of ${totalPages} • CareerLens`,
-      margin,
-      pageHeight - 8,
-    );
+    doc.text(`Page ${i} of ${totalPages} • CareerLens`, margin, pageHeight - 8);
   }
 
   const cleanName = (result.resumeFileName || "Resume").replace(

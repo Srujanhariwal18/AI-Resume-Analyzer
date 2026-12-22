@@ -50,3 +50,6 @@ coverage/
 # Temporary files
 *.tmp
 *.temp
+
+client/dist-test/
+client/playwright-report/

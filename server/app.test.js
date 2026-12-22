@@ -283,3 +283,31 @@ test("all studio actions run without external calls or saving history", async ()
   assert.equal(await Analysis.countDocuments(), count);
   assert.equal(externalCalls, 0);
 });
+
+test("guest sync isolates snapshots, protects concurrent edits, expires and deletes", async () => {
+  const send = (body) => api.post("/api/sync").send(body);
+  const token = "a".repeat(64),
+    payload = "b".repeat(88),
+    body = { action: "write", token, payload, version: 0 };
+  await send({ ...body, unexpected: true }).expect(400);
+  await send({ ...body, token: "bad" }).expect(400);
+  await send({ ...body, payload: "x".repeat(400001) }).expect(400);
+  const saved = await send(body).expect(200);
+  assert.equal(saved.body.version, 1);
+  await send({ action: "read", token: "b".repeat(64) }).expect(404);
+  const read = await send({ action: "read", token }).expect(200);
+  assert.equal(read.body.payload, payload);
+  await send(body).expect(409);
+  const results = await Promise.all([
+    send({ ...body, version: 1 }),
+    send({ ...body, version: 1 }),
+  ]);
+  assert.deepEqual(results.map((x) => x.status).sort(), [200, 409]);
+  const Vault = (await import("mongoose")).default.model("GuestBackup");
+  const row = await Vault.findOne();
+  assert.notEqual(row.id, token);
+  await Vault.updateOne({ _id: row.id }, { expiresAt: new Date(0) });
+  await send({ action: "read", token }).expect(404);
+  await send({ action: "remove", token }).expect(204);
+  assert.equal(await Vault.countDocuments(), 0);
+});

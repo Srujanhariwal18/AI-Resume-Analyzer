@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { randomUUID } from "node:crypto";
 import { connectDB } from "./db.js";
 import { auth, limit } from "./security.js";
+import sync from "./sync.js";
 import analysis from "./routes/analysis.js";
 
 const app = express();
@@ -52,13 +53,15 @@ app.get(["/health", "/api/health"], async (_, res) => {
   try {
     const connection = await connectDB();
     await connection.db.command({ ping: 1 });
-    res.json({ status: "ready", mode: "rules" });
+    res.json({ status: "ready", mode: "rules", sync: "encrypted-v1" });
   } catch {
     res.status(503).json({ status: "degraded", component: "database" });
   }
 });
 app.use("/api", limit(90), express.json({ limit: "512kb" }));
-if (process.env.ACCOUNTS_ENABLED === "true") app.use("/api/auth", auth);
+if (process.env.NODE_ENV === "test" && process.env.ACCOUNTS_ENABLED === "true")
+  app.use("/api/auth", auth);
+app.use("/api/sync", sync);
 app.use("/api", analysis);
 app.use((_, res) => res.status(404).json({ error: "Route not found." }));
 app.use((err, req, res, next) => {

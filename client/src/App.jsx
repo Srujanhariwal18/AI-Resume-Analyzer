@@ -1,475 +1,479 @@
-import { useState, useRef, lazy, useEffect } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import {
-  FileCheck,
-  Download,
+  LayoutDashboard,
   ScanLine,
-  ArrowRight,
-  SquarePen,
-  FileText,
+  FilePenLine,
+  GitCompare,
+  PanelsTopLeft,
+  BriefcaseBusiness,
+  Mail,
   Mic,
   Map,
-  GitCompare,
-  CloudUpload,
-  Text,
-  LockKeyhole,
-  Plus,
-  Trash2,
-  Sparkles,
-  ShieldCheck,
-  PanelLeft,
-  ChevronRight,
-  Check,
-  LoaderCircle,
+  Settings2,
+  Sun,
+  Moon,
   ArrowUpRight,
+  ArrowRight,
+  ArrowLeft,
+  Menu,
+  PanelLeft,
+  ShieldCheck,
+  HardDrive,
+  ChevronRight,
+  X,
+  UploadCloud,
+  WifiOff,
+  FileText,
+  CalendarDays,
+  BarChart3,
+  Play,
 } from "lucide-react";
-import { extractText, analyzeResume } from "./api";
-import Studio from "./components/Studio";
-import ScoreCard from "./components/ScoreCard";
-import FeedbackList from "./components/FeedbackList";
-import ResultSkeleton from "./components/ResultSkeleton";
-import MultiJobMatch from "./components/MultiJobMatch";
-import BulletRewrites from "./components/BulletRewrites";
-import AuditDetails from "./components/AuditDetails";
-import SkillChips from "./components/SkillChips";
-import "./workspace.css";
-const Compare = lazy(() => import("./components/CompareResumes"));
+import { get, set, del } from "idb-keyval";
+import { fresh, schema, sample, sampleJob, today, stages } from "./state";
+import { assess } from "./intelligence";
+const Analyzer = lazy(() => import("./Analyzer"));
+const Studio = lazy(() => import("./components/Studio"));
+const Career = lazy(() => import("./Career"));
+const Settings = lazy(() => import("./Settings"));
+const pages = {
+  home: ["Overview", LayoutDashboard, "Your workspace"],
+  analyze: ["Resume analyzer", ScanLine, "Resume analyzer"],
+  build: ["Resume builder", FilePenLine, "Resume builder"],
+  compare: ["Compare resumes", GitCompare, "Compare resumes"],
+  portfolio: ["Portfolio", PanelsTopLeft, "Portfolio generator"],
+  letter: ["Cover letter", Mail, "Cover letter"],
+  jobs: ["Job tracker", BriefcaseBusiness, "Job tracker"],
+  interview: ["Interview prep", Mic, "Interview practice"],
+  roadmap: ["Skill roadmap", Map, "Skill roadmap"],
+  settings: ["Settings", Settings2, "Storage & settings"],
+};
 const tools = [
-  ["analyzer", "Resume analyzer", ScanLine],
-  ["builder", "Resume builder", SquarePen],
-  ["letter", "Cover letter", FileText],
-  ["interview", "Mock interview", Mic],
-  ["roadmap", "Skill roadmap", Map],
-  ["compare", "Compare resumes", GitCompare],
+  ["build", "Edit a live preview with 12 templates."],
+  ["jobs", "Track applications and follow-ups."],
+  ["interview", "Practice with timed role questions."],
+  ["roadmap", "Turn skill gaps into a study plan."],
 ];
 const current = () =>
-  Math.max(
-    0,
-    tools.findIndex(([id]) => location.hash === "#" + id),
+  Object.hasOwn(pages, location.hash.slice(1))
+    ? location.hash.slice(1)
+    : "home";
+function Home({ data, go, example }) {
+  const counts = stages.map(
+    (stage) => data.jobs.filter((j) => j.stage === stage).length,
   );
+  const recent = data.audits.slice(0, 3);
+  const due = data.jobs.filter(
+    (j) =>
+      j.follow &&
+      j.follow <= today() &&
+      !["Offer", "Rejected"].includes(j.stage),
+  );
+  return (
+    <div className="flow dashboard">
+      <section className="hero">
+        <div>
+          <div className="kicker">
+            <ScanLine size={17} /> Resume checkup
+          </div>
+          <h2>
+            How ready is
+            <br />
+            your resume?
+          </h2>
+          <p>
+            Get a readiness score, spot gaps and see what to improve for your
+            next role.
+          </p>
+          <div className="row">
+            <button className="primary" onClick={() => go("analyze")}>
+              <UploadCloud />
+              Analyze resume
+            </button>
+            <button className="plain" onClick={example}>
+              <Play />
+              Try a sample
+            </button>
+          </div>
+        </div>
+      </section>
+      <div className="bar">
+        <h2>Quick tools</h2>
+      </div>
+      <div className="tiles">
+        {tools.map(([id, desc], i) => {
+          const [title, Icon] = pages[id];
+          return (
+            <button className="panel tile" key={id} onClick={() => go(id)}>
+              <span className={"ico c" + i}>
+                <Icon />
+              </span>
+              <ArrowUpRight className="corner" />
+              <strong>{title}</strong>
+              <span>{desc}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="split">
+        <section className="panel flow">
+          <div className="bar">
+            <h2>Application pipeline</h2>
+            <button className="plain" onClick={() => go("jobs")}>
+              View tracker <ArrowRight />
+            </button>
+          </div>
+          <div className="pipeline">
+            {counts.map((v, i) => (
+              <div key={i}>
+                <i className={"dot c" + i} />
+                <strong>{v}</strong>
+                <small>{stages[i]}</small>
+              </div>
+            ))}
+          </div>
+          {due.length > 0 ? (
+            <p className="tip">
+              <CalendarDays />
+              {due.length} follow-ups due, starting with {due[0].company}.
+            </p>
+          ) : (
+            <p>
+              {data.jobs.length
+                ? "All caught up on follow-ups."
+                : "Add your first opportunity to start tracking progress."}
+            </p>
+          )}
+        </section>
+        <section className="panel flow">
+          <div className="bar">
+            <h2>Recent reviews</h2>
+            <BarChart3 />
+          </div>
+          {recent.length ? (
+            recent.map((r, i) => (
+              <div key={i} className="bar item">
+                <span>
+                  {r.name} <small>{r.date}</small>
+                </span>
+                <strong>{r.score} / 100</strong>
+              </div>
+            ))
+          ) : (
+            <div className="empty">
+              <FileText />
+              <p>Scores from your last three reviews will appear here.</p>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+const storageKey = "career-workspace-v1";
+function readPref(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {}
+}
 export default function App() {
-  const [active, setActive] = useState(current);
-  const [drawer, setDrawer] = useState(false);
-  const [paste, setPaste] = useState(false);
-  const [file, setFile] = useState(null),
-    [resumeText, setResumeText] = useState("");
-  const [jobs, setJobs] = useState([""]),
-    [error, setError] = useState("");
-  const [loading, setLoading] = useState(false),
-    [drag, setDrag] = useState(false),
-    [result, setResult] = useState(null);
-  const [extracting, setExtracting] = useState(false);
-  const generation = useRef(0);
-  const multiJob = result?.jobMatches?.length > 1;
+  const [data, update] = useState(null),
+    [view, show] = useState(current),
+    [dark, theme] = useState(readPref("lens-theme") === "night"),
+    [collapsed, shrink] = useState(false),
+    [open, drawer] = useState(false);
+  const [remember, save] = useState(readPref("lens-save") !== "off"),
+    [saved, status] = useState(remember ? "Opening…" : "Session only");
+  const [offline, cache] = useState(false),
+    [online, network] = useState(navigator.onLine);
+  const [source, load] = useState({
+    text: "",
+    jobs: [""],
+    name: "Pasted resume",
+    result: false,
+  });
+  const main = useRef(null),
+    nav = useRef(null),
+    menu = useRef(null);
   useEffect(() => {
-    const change = () => {
-      setActive(current());
-      setDrawer(false);
-      window.scrollTo(0, 0);
+    let active = true;
+    get(storageKey)
+      .then((value) => {
+        if (active) update(value && remember ? schema.parse(value) : fresh());
+      })
+      .catch(() => {
+        if (active) {
+          save(false);
+          status("Storage unavailable");
+          update(fresh());
+        }
+      });
+    const route = () => {
+      show(current());
+      drawer(false);
     };
-    const escape = (e) => {
-      if (e.key === "Escape") setDrawer(false);
-    };
-    window.addEventListener("hashchange", change);
-    window.addEventListener("keydown", escape);
+    const net = () => network(navigator.onLine);
+    window.addEventListener("hashchange", route);
+    window.addEventListener("online", net);
+    window.addEventListener("offline", net);
+    navigator.serviceWorker?.ready?.then(() => {
+      if (active) cache(true);
+    });
     return () => {
-      window.removeEventListener("hashchange", change);
-      window.removeEventListener("keydown", escape);
+      active = false;
+      window.removeEventListener("hashchange", route);
+      window.removeEventListener("online", net);
+      window.removeEventListener("offline", net);
     };
   }, []);
-  const go = (i) => {
-    setDrawer(false);
-    setActive(i);
-    location.hash = tools[i][0];
-  };
-  async function select(f) {
-    if (loading) return;
-    const seq = ++generation.current;
-    setError("");
-    setResult(null);
-    setFile(f);
-    setExtracting(!!f);
-    if (!f) return;
-    try {
-      const data = await extractText(f);
-      if (seq === generation.current) setFile({ raw: f, text: data.text });
-    } catch (e) {
-      if (seq === generation.current) {
-        setError(e.message);
-        setFile(null);
-      }
-    } finally {
-      if (seq === generation.current) setExtracting(false);
-    }
-  }
-  const source = paste ? resumeText : file?.text || "";
-  async function analyze() {
-    setLoading(true);
-    setError("");
-    setResult(null);
-    try {
-      const r = await analyzeResume({
-        file: paste ? null : file?.raw,
-        resumeText: source,
-        jobs: jobs.filter((v) => v.trim()),
-        save: false,
+  useEffect(() => {
+    if (!data || !remember) return;
+    let active = true;
+    status("Saving…");
+    set(storageKey, data)
+      .then(() => {
+        if (active) status("Saved on device");
+      })
+      .catch(() => {
+        if (active) status("Save failed · export now");
       });
-      setResult(r);
-      requestAnimationFrame(() =>
-        document.getElementById("analysis-results-section")?.scrollIntoView(),
-      );
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
+    return () => {
+      active = false;
+    };
+  }, [data, remember]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "night" : "day";
+    writePref("lens-theme", dark ? "night" : "day");
+  }, [dark]);
+  useEffect(() => {
+    document.title = pages[view][0] + " · CareerLens";
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  }, [view]);
+  useEffect(() => {
+    if (!open) return;
+    nav.current?.querySelector("button")?.focus();
+    function key(e) {
+      if (e.key === "Escape") {
+        drawer(false);
+        menu.current?.focus();
+      }
+      if (e.key === "Tab") {
+        const nodes = [...nav.current.querySelectorAll("button")].filter(
+          (n) => !!n.offsetWidth,
+        );
+        const first = nodes[0],
+          last = nodes.at(-1);
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        }
+        if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open]);
+  if (!data) return <p className="loading">Opening workspace…</p>;
+  function toggle(value) {
+    if (
+      !value &&
+      !confirm(
+        "Turn off autosave and remove this browser’s saved copy? Your current tab stays open.",
+      )
+    )
+      return;
+    save(value);
+    writePref("lens-save", value ? "on" : "off");
+    if (!value) {
+      status("Session only");
+      del(storageKey).catch(() => status("Could not remove stored copy"));
     }
   }
-  const handleDownloadReport = () =>
-    import("./utils/generatePdfReport")
-      .then((m) => m.generatePdfReport(result))
-      .catch(() => setError("PDF export failed."));
-  const nav = (i) => {
-    const [id, label, Icon] = tools[i];
+  const patch = (values) => update((d) => ({ ...d, ...values }));
+  const go = (id) => {
+    location.hash = id;
+    drawer(false);
+    show(id);
+  };
+  function review(text, role, name = "Builder draft") {
+    load({ text, jobs: [role], name, result: true });
+    patch({
+      audits: [
+        { name, date: today(), score: assess(text, [role]).score },
+        ...data.audits,
+      ].slice(0, 30),
+    });
+    go("analyze");
+  }
+  const shared = { data, patch, go, review, source, load };
+  const renderNav = (id) => {
+    const [label, Icon] = pages[id];
     return (
-      <a
+      <button
         key={id}
-        href={"#" + id}
-        aria-current={active === i ? "page" : undefined}
-        onClick={() => setDrawer(false)}
+        title={label}
+        aria-label={label}
+        aria-current={id === view ? "page" : undefined}
+        onClick={() => go(id)}
       >
-        <Icon size={19} />
-        {label}
-      </a>
+        <Icon />
+        <span>{label}</span>
+      </button>
     );
   };
   return (
-    <div className="lens">
-      {drawer && (
-        <button
+    <div
+      className={"shell " + (collapsed ? "mini " : "") + (open ? "opened" : "")}
+    >
+      {open && (
+        <div
+          aria-hidden="true"
           className="shade"
-          aria-label="Close navigation"
-          onClick={() => setDrawer(false)}
+          onClick={() => drawer(false)}
         />
       )}
-      <aside className={drawer ? "open" : ""}>
-        <a className="brand" href="#analyzer" onClick={() => setDrawer(false)}>
-          <span>
-            <ScanLine size={25} />
-          </span>
-          CareerLens
-        </a>
-        <nav aria-label="Main">
-          <small>Workspace</small>
-          {[0, 5].map(nav)}
-          <small>Career studio</small>
-          {[1, 2, 3, 4].map(nav)}
+      <aside ref={nav} aria-label="Workspace navigation">
+        <div className="brand">
+          <img src="/icon.svg" alt="" />
+          <span>CareerLens</span>
+          <button
+            className="mobile"
+            aria-label="Close navigation"
+            onClick={() => {
+              drawer(false);
+              menu.current?.focus();
+            }}
+          >
+            <X />
+          </button>
+        </div>
+        <nav>
+          {renderNav("home")}
+          <small>Resume studio</small>
+          {["analyze", "build", "compare", "portfolio", "letter"].map(
+            renderNav,
+          )}
+          <small>Job search</small>
+          {["jobs", "interview", "roadmap"].map(renderNav)}
         </nav>
-        <div className="guest">
-          <ShieldCheck size={21} />
-          <div>
-            <b>Guest session</b>
-            <p>Export your work before refreshing this tab.</p>
+        <div className="foot">
+          {renderNav("settings")}
+          <div className="private">
+            <ShieldCheck />
+            <span>
+              <b>Private workspace</b>
+              <small>
+                {remember ? "Stored in this browser" : "Session only"}
+              </small>
+            </span>
           </div>
         </div>
       </aside>
-      <div className="desk">
+      <div className="surface">
         <header>
-          <button
-            aria-label="Open navigation"
-            aria-expanded={drawer}
-            onClick={() => setDrawer(true)}
-          >
-            <PanelLeft size={22} />
-          </button>
-          <span>CareerLens</span>
-          <ChevronRight size={15} />
-          <b>{tools[active][1]}</b>
-          <a href={active === 1 ? "#analyzer" : "#builder"}>
-            {active === 1 ? "Analyze resume" : "Build a resume"}
-            <ArrowUpRight size={16} />
-          </a>
-        </header>
-        <main>
-          <div className="studio-wrap" hidden={active < 1 || active > 4}>
-            <Studio
-              page={active > 0 && active < 5 ? active - 1 : 0}
-              navigate={(i) => go(i + 1)}
-              source={source}
-              job={jobs.find((v) => v.trim())}
-              onAnalyze={(text, role) => {
-                select(null);
-                setResumeText(text);
-                setPaste(true);
-                setJobs([role]);
-                go(0);
-              }}
-            />
+          <div className="row">
+            <button
+              className="ghost desktop"
+              aria-label="Toggle sidebar"
+              onClick={() => shrink(!collapsed)}
+            >
+              <PanelLeft />
+            </button>
+            <button
+              ref={menu}
+              className="ghost mobile"
+              aria-label="Open navigation"
+              onClick={() => drawer(true)}
+            >
+              <Menu />
+            </button>
+            <span className="desktop">Workspace</span>
+            <ChevronRight className="desktop" />
+            <b>{pages[view][0]}</b>
           </div>
-          {active === 5 && <Compare />}
-          {active === 0 && (
-            <>
-              <div className="banner">
-                <div>
-                  <div className="kicker">
-                    <Sparkles size={15} /> Resume review
-                  </div>
-                  <h1>Make every line count.</h1>
-                  <p>
-                    Check ATS readability, find missing skills and get practical
-                    edits tailored to your next role.
-                  </p>
-                </div>
-                <img alt="" src="/review.svg" />
-              </div>
-              <fieldset className="intake" disabled={loading}>
-                <div className="bar">
-                  <h2>Your resume</h2>
-                  <div className="switch">
-                    <button
-                      aria-pressed={!paste}
-                      onClick={() => {
-                        setPaste(false);
-                        setError("");
-                        setResult(null);
-                      }}
-                    >
-                      <CloudUpload size={16} /> Upload file
-                    </button>
-                    <button
-                      aria-pressed={paste}
-                      onClick={() => {
-                        setPaste(true);
-                        setError("");
-                        setResult(null);
-                      }}
-                    >
-                      <Text size={16} /> Paste text
-                    </button>
-                  </div>
-                </div>
-                {paste ? (
-                  <textarea
-                    className="pasted"
-                    aria-label="Resume text"
-                    maxLength={60000}
-                    value={resumeText}
-                    onChange={(e) => {
-                      setResumeText(e.target.value);
-                      setResult(null);
-                    }}
-                    placeholder="Paste your resume content here…"
-                  />
-                ) : (
-                  <>
-                    <label
-                      className={"drop" + (drag ? " over" : "")}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDrag(true);
-                      }}
-                      onDragLeave={() => setDrag(false)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDrag(false);
-                        if (e.dataTransfer.files[0])
-                          select(e.dataTransfer.files[0]);
-                      }}
-                    >
-                      <input
-                        className="sr-only"
-                        type="file"
-                        aria-label="Upload resume"
-                        accept=".pdf,.docx"
-                        onChange={(e) => {
-                          if (e.target.files[0]) select(e.target.files[0]);
-                          e.target.value = "";
-                        }}
-                      />
-                      <span>
-                        {extracting ? (
-                          <LoaderCircle className="animate-spin" />
-                        ) : file ? (
-                          <Check />
-                        ) : (
-                          <CloudUpload size={26} />
-                        )}
-                      </span>
-                      <strong>
-                        {extracting ? (
-                          "Reading document…"
-                        ) : file ? (
-                          file.raw?.name
-                        ) : (
-                          <>
-                            Drop your resume here or <u>browse files</u>
-                          </>
-                        )}
-                      </strong>
-                      <p>
-                        {file
-                          ? "Choose another file"
-                          : "PDF or DOCX  ·  Up to 5 MB"}
-                      </p>
-                    </label>
-                    {file && !extracting && (
-                      <div className="bar">
-                        <details>
-                          <summary>View extracted text</summary>
-                          <p className="max-h-40 overflow-auto whitespace-pre-wrap">
-                            {source}
-                          </p>
-                        </details>
-                        <button onClick={() => select(null)}>Remove</button>
-                      </div>
-                    )}
-                  </>
-                )}
-                <div className="bar roles">
-                  <h2>
-                    Job description <em>Optional</em>
-                  </h2>
-                  {jobs.length < 3 && (
-                    <button onClick={() => setJobs([...jobs, ""])}>
-                      <Plus size={16} /> Add role
-                    </button>
-                  )}
-                </div>
-                {jobs.map((value, i) => (
-                  <div key={i} className="role-input">
-                    <textarea
-                      aria-label={"Job description " + (i + 1)}
-                      maxLength={12000}
-                      placeholder="Paste the job description for a tailored match score…"
-                      value={value}
-                      onChange={(e) => {
-                        setJobs(
-                          jobs.map((v, j) => (j === i ? e.target.value : v)),
-                        );
-                        setResult(null);
-                      }}
-                    />
-                    {jobs.length > 1 && (
-                      <button
-                        aria-label={"Remove role " + (i + 1)}
-                        onClick={() => {
-                          setJobs(jobs.filter((_, j) => j !== i));
-                          setResult(null);
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {error && (
-                  <p role="alert" className="text-red-700 my-3">
-                    {error}
-                  </p>
-                )}
-                <div className="bar submit">
-                  <p>
-                    <LockKeyhole size={16} />
-                    Our server checks your text. Guest reports aren’t saved.
-                  </p>
-                  <button
-                    id="start-analysis-btn"
-                    disabled={
-                      extracting ||
-                      loading ||
-                      !(paste ? resumeText.trim() : file?.raw)
-                    }
-                    onClick={analyze}
-                  >
-                    {loading ? "Analyzing…" : "Analyze resume"}
-                    <ArrowRight size={18} />
-                  </button>
-                </div>
-              </fieldset>
-              {loading && <ResultSkeleton />}
-
-              {/* ══════════════════════════════════════════ */}
-              {/* ANALYSIS RESULTS SECTION */}
-              {/* ══════════════════════════════════════════ */}
-              {result && !loading && (
-                <div
-                  id="analysis-results-section"
-                  className="space-y-8 pt-6 animate-slide-up"
-                >
-                  {/* Results Top Header */}
-                  <div className="saas-card p-5 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
-                        <FileCheck className="w-5 h-5 text-blue-600" />
-                        Audit Results & Insights
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        File: {result.resumeFileName}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-3 self-end sm:self-auto">
-                      <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-display">
-                        Rule-based feedback
-                      </span>
-                      <button
-                        onClick={handleDownloadReport}
-                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold font-display bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shadow-sm"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Export PDF
-                      </button>
-                    </div>
-                  </div>
-                  {/* Radial Gauge Scores */}
-                  <div
-                    className={`grid gap-4 ${result.jobMatch ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}
-                  >
-                    <ScoreCard
-                      label="CareerLens score"
-                      score={result.overallScore}
-                    />
-                    {result.jobMatch && (
-                      <ScoreCard
-                        label="First role keyword coverage"
-                        score={result.jobMatch.matchScore}
-                      />
-                    )}
-                  </div>
-                  {/* Single Job Sub Breakdown */}
-                  <AuditDetails result={result} />{" "}
-                  {result.jobMatch &&
-                    (!result.jobMatches || result.jobMatches.length <= 1) && (
-                      <div className="space-y-4">
-                        <SkillChips
-                          matchedSkills={result.jobMatch.matchedSkills}
-                          missingSkills={result.jobMatch.missingSkills}
-                        />
-                      </div>
-                    )}
-                  {/* Multi Job Breakdown */}
-                  {multiJob && <MultiJobMatch jobMatches={result.jobMatches} />}
-                  {/* Feedback Lists */}
-                  <div className="space-y-4">
-                    <FeedbackList
-                      title="Resume Strengths & Competitive Assets"
-                      items={result.strengths}
-                    />
-                    <FeedbackList
-                      title="ATS Structural & Parsing Warnings"
-                      items={result.atsWarnings}
-                    />
-                    <FeedbackList
-                      title="Formatting Inconsistencies"
-                      items={result.formattingIssues}
-                    />
-                  </div>
-                  {/* Bullet Rewrites */}
-                  <BulletRewrites
-                    bulletImprovements={result.bulletImprovements}
-                  />
-                </div>
-              )}
-            </>
-          )}
+          <div className="row">
+            <button
+              className="plain syncStatus"
+              onClick={() => go("settings")}
+              aria-label={"Storage settings. " + saved}
+            >
+              {online ? <HardDrive /> : <WifiOff />}
+              <span>{online ? saved : "Offline"}</span>
+            </button>
+            <button
+              className="ghost"
+              aria-label={dark ? "Light mode" : "Dark mode"}
+              onClick={() => theme(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <button
+              className="avatar"
+              aria-label="Workspace settings"
+              onClick={() => go("settings")}
+            >
+              {data.resume.name.trim().slice(0, 1).toUpperCase() || "G"}
+            </button>
+          </div>
+        </header>
+        <main ref={main} tabIndex={-1}>
+          <div className="bar pageTitle">
+            <h1>{pages[view][2]}</h1>
+            {view === "home" ? (
+              <span className="date">
+                <CalendarDays />
+                {new Date().toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  weekday: "long",
+                })}
+              </span>
+            ) : (
+              <button className="plain" onClick={() => go("home")}>
+                <ArrowLeft /> Overview
+              </button>
+            )}
+          </div>
+          <Suspense fallback={<p role="status">Loading tool…</p>}>
+            {view === "home" ? (
+              <Home
+                {...shared}
+                example={() => review(sample, sampleJob, "Sample resume")}
+              />
+            ) : view === "analyze" || view === "compare" ? (
+              <Analyzer key={view} {...shared} compare={view === "compare"} />
+            ) : view === "build" ? (
+              <Studio {...shared} />
+            ) : view === "settings" ? (
+              <Settings
+                {...shared}
+                replace={(v) => {
+                  update(v);
+                  load({
+                    text: "",
+                    jobs: [""],
+                    name: "Pasted resume",
+                    result: false,
+                  });
+                }}
+                remember={remember}
+                toggle={toggle}
+                offline={offline}
+              />
+            ) : (
+              <Career {...shared} key={view} page={view} />
+            )}
+          </Suspense>
         </main>
       </div>
     </div>

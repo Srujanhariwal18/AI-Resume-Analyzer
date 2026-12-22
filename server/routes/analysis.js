@@ -37,7 +37,10 @@ router.use(
       req.method === "POST" &&
       ["/analyze", "/compare", "/studio"].includes(req.path);
     if (guestTool && !req.get("Authorization")) return next();
-    if (process.env.ACCOUNTS_ENABLED !== "true")
+    if (
+      process.env.NODE_ENV !== "test" ||
+      process.env.ACCOUNTS_ENABLED !== "true"
+    )
       return res.status(403).json({ error: "Account history is disabled." });
     return signedIn(req, res, next);
   },
