@@ -237,3 +237,93 @@ test("optional model defaults, but absent API key fails readiness", async () => 
     process.env.GEMINI_API_KEY = env.GEMINI_API_KEY;
   }
 });
+
+test("studio validates context, excludes invented numbers and leaves history untouched", async () => {
+  const draft = {
+    summary: "Developer",
+    skills: "React",
+    projects: "Made a dashboard",
+    education: "",
+    experience: "",
+  };
+  const body = { draft, action: "improve", role: "" };
+  const count = await Analysis.countDocuments();
+  await api.post("/api/studio").send(body).expect(401);
+  await post("studio")
+    .send({ ...body, action: "letter" })
+    .expect(400);
+  await post("studio")
+    .send({ ...body, action: "review" })
+    .expect(400);
+  const prior = global.fetch;
+  let attempts = 0;
+  try {
+    global.fetch = async () =>
+      ++attempts === 1
+        ? new Response("", { status: 503 })
+        : Response.json({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        changes: [
+                          {
+                            section: "projects",
+                            suggested: "Built a dashboard for 100 users",
+                            reason: "impact",
+                          },
+                          {
+                            section: "summary",
+                            suggested: "React developer",
+                            reason: "detail",
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+    const r = await post("studio").send(body).expect(200);
+    assert.equal(attempts, 2);
+    assert.deepEqual(
+      r.body.changes.map((x) => x.section),
+      ["summary"],
+    );
+    assert.equal(await Analysis.countDocuments(), count);
+  } finally {
+    global.fetch = prior;
+  }
+});
+
+test("practice templates are identified when Gemini is unavailable", async () => {
+  const draft = {
+    summary: "Junior developer",
+    skills: "React",
+    experience: "",
+    projects: "Portfolio",
+    education: "",
+  };
+  invalid = true;
+  try {
+    for (const action of ["questions", "review", "roadmap"]) {
+      const resp = await post("studio")
+        .send({
+          action,
+          draft,
+          role: "React TypeScript",
+          answer: "I built a portfolio.",
+          question: "What did you build?",
+        })
+        .expect(200);
+      assert.equal(resp.body.fallback, true);
+      if (action === "roadmap")
+        assert.match(resp.body.weeks[0].evidence, /typescript/);
+    }
+  } finally {
+    invalid = false;
+  }
+});

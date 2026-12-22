@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { modelName } from "./model.js";
 import { feedback } from "./schemas/analysisSchema.js";
 import { score } from "./scoring.js";
@@ -10,9 +11,6 @@ const instructions = [
   "Never list a job title as a skill. Each job match must contain title (short role name), hardSkillsScore, softSkillsScore and experienceScore (integer estimates 0 to 100), matchedSkills and missingSkills (arrays of up to 15 skill names taken literally from the job, matched only if present in resume).",
 ].join(" ");
 export async function coach(doc, jobs, signal) {
-  const model = modelName(),
-    key = process.env.GEMINI_API_KEY?.trim();
-  if (!key || !model) throw fail(503, "Coaching is unavailable.");
   const parts = [{ text: JSON.stringify({ resume: doc.text, jobs }) }];
   if (doc.pdf)
     parts.push({
@@ -21,46 +19,9 @@ export async function coach(doc, jobs, signal) {
         data: doc.pdf.toString("base64"),
       },
     });
-  let data;
-  try {
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model) +
-        ":generateContent",
-      {
-        method: "POST",
-        signal,
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instructions }] },
-          contents: [{ role: "user", parts }],
-          generationConfig: {
-            temperature: 0,
-            responseMimeType: "application/json",
-            maxOutputTokens: 12000,
-          },
-        }),
-      },
-    );
-    if (!response.ok) throw Error();
-    const body = await response.json();
-    data = feedback.parse(
-      JSON.parse(
-        body.candidates[0].content.parts
-          .filter((p) => !p.thought)
-          .map((p) => p.text)
-          .join(""),
-      ),
-    );
-    if (data.jobMatches.length !== jobs.length) throw Error();
-  } catch {
-    if (signal.aborted)
-      throw fail(504, "Analysis timed out. Try a shorter resume.");
-    throw fail(
-      502,
-      "The coaching service could not complete this report. Please retry.",
-    );
-  }
+  const data = await generate(instructions, parts, feedback, signal);
+  if (data.jobMatches.length !== jobs.length)
+    throw fail(502, "Incomplete role matches. Please retry.");
   const text = doc.text || data.transcript?.trim();
   if (!text)
     throw fail(422, "No readable text found. Paste your resume instead.");
@@ -115,4 +76,62 @@ export async function coach(doc, jobs, signal) {
     visual: Boolean(doc.pdf),
     transcribed: !doc.text,
   };
+}
+
+export async function generate(instructions, parts, schema, signal) {
+  const model = modelName(),
+    key = process.env.GEMINI_API_KEY?.trim();
+  if (!key || !model) throw fail(503, "Coaching is unavailable.");
+
+  try {
+    const send = () =>
+      fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) +
+          ":generateContent",
+        {
+          method: "POST",
+          signal,
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": key,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: instructions }] },
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: "application/json",
+              maxOutputTokens: 12000,
+            },
+          }),
+        },
+      );
+    let response = await send();
+    if ([500, 502, 503, 504].includes(response.status)) {
+      await response.body?.cancel();
+      await delay(900, undefined, { signal });
+      response = await send();
+    }
+    if (response.status === 429)
+      throw fail(429, "Gemini is at its usage limit. Please try again later.");
+    if (!response.ok) throw Error();
+    const body = await response.json();
+    return schema.parse(
+      JSON.parse(
+        body.candidates[0].content.parts
+          .filter((p) => !p.thought)
+          .map((p) => p.text)
+          .join(""),
+      ),
+    );
+  } catch (err) {
+    if (err.publicStatus === 429) throw err;
+    if (signal.aborted)
+      throw fail(504, "Analysis timed out. Try a shorter resume.");
+    throw fail(
+      502,
+      "The coaching service could not complete this report. Please retry.",
+    );
+  }
 }

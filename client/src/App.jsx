@@ -39,8 +39,10 @@ import { extractText, analyzeResume, getAnalysisById } from "./api";
 import AuditDetails from "./components/AuditDetails";
 import { signOut } from "./api";
 
+import Studio from "./components/Studio";
 const SIDEBAR_NAV = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "studio", label: "Career studio", icon: Sparkles },
   { id: "ats", label: "ATS audit", icon: Scan, hasDot: true },
   { id: "matching", label: "Job matching", icon: Target },
   { id: "rewriter", label: "Impact rewriter", icon: Zap },
@@ -291,6 +293,20 @@ export default function App({ user }) {
           {/* ══════════════════════════════════════════════ */}
           {/* VIEW: OVERVIEW & MAIN WORKSPACE */}
           {/* ══════════════════════════════════════════════ */}
+          <div className="studio-wrap" hidden={activeNav !== "studio"}>
+            <Studio
+              source={resumeText}
+              job={jobDescriptions.find((v) => v.trim())}
+              onAnalyze={(text, role) => {
+                handleFileSelect(null);
+                setResumeText(text);
+                setJobDescriptions([role]);
+                setShowJobInputs(Boolean(role));
+                setActiveNav("overview");
+                window.scrollTo(0, 0);
+              }}
+            />
+          </div>
           {activeNav === "overview" && (
             <div className="space-y-10">
               {/* Hero Banner Section */}
@@ -309,6 +325,12 @@ export default function App({ user }) {
                   </p>
                 </div>
 
+                <button
+                  className="text-sm font-bold text-blue-700 shrink-0"
+                  onClick={() => setActiveNav("studio")}
+                >
+                  Build a resume →
+                </button>
                 <button
                   type="button"
                   onClick={() => setActiveNav("history")}

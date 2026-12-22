@@ -82,3 +82,9 @@ export const getAnalysisById = (id) => request("/history/" + id);
 export const deleteAnalysis = (id) =>
   request("/history/" + id, undefined, "DELETE");
 export const clearAllHistory = () => request("/history", undefined, "DELETE");
+
+export const studioRequest = (payload) =>
+  request(
+    "/studio",
+    new Blob([JSON.stringify(payload)], { type: "application/json" }),
+  );

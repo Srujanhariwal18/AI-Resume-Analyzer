@@ -2,6 +2,14 @@
 
 CareerLens extracts PDF and DOCX text, checks resume structure, compares two versions, estimates fit against up to three job descriptions and exports PDF reports. Google Gemini provides coaching and PDF layout feedback. Users can keep reports in a private account for 30 days.
 
+## Career studio
+
+Open **Career studio** after signing in. Write sections manually, import parsed text from Overview, or generate a draft from notes. Switch between Classic, Modern and Minimal layouts. Review section suggestions before applying them. Undo restores the last AI change. Print your resume or cover letter using the browser's Save as PDF option.
+
+Supply a target role for the editable cover letter and four-week skill plan. Practice three interview questions and request feedback on each answer. When Gemini times out or returns an unusable result, the interview and roadmap offer labeled templates or basic text checks. Changing the role or editing the draft clears dependent results. The editor keeps drafts in memory during navigation. Save a PDF before refreshing or signing out.
+
+POST /api/studio accepts authenticated JSON with action, draft and role. Actions are build, improve, letter, questions, review and roadmap. Each AI action uses one daily unit. Inputs are sent to Gemini and studio results are excluded from analysis history. Numeric checks cannot verify every claim. Review generated text before use.
+
 ## Local setup
 
 Use Node.js 24, npm and MongoDB. From the repository root run
@@ -11,7 +19,7 @@ npm ci --prefix client
 npm ci --prefix server
 ```
 
-Copy server/.env.example to server/.env if you have no local configuration. Set MONGODB_URI, GEMINI_API_KEY and GEMINI_MODEL. Use a model available to your account that accepts PDFs and JSON output. Set CLIENT_URL to exact allowed origins, separated by commas. Keep all secrets server-side.
+Copy server/.env.example to server/.env if you have no local configuration. Set MONGODB_URI and GEMINI_API_KEY. GEMINI_MODEL defaults to gemini-3.6-flash. Use a model available to your account that accepts PDFs and JSON output. Set CLIENT_URL to exact allowed origins, separated by commas. Keep all secrets server-side.
 
 Run `npm run server` and `npm run dev` in separate terminals. Open http://localhost:5173 and register a username. The development server proxies /api to port 5000. Use VITE_API_URL only for separate API hosting.
 

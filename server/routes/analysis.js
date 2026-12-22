@@ -1,3 +1,4 @@
+import { assist, studioInput } from "../studio.js";
 import { modelName } from "../model.js";
 import { Router } from "express";
 import multer from "multer";
@@ -62,6 +63,15 @@ function deadline(res) {
   res.once("close", () => client.abort());
   return AbortSignal.any([client.signal, AbortSignal.timeout(75000)]);
 }
+router.post(
+  "/studio",
+  limit(10),
+  route(async (req, res) => {
+    const input = studioInput.parse(req.body);
+    await spend(req, 1);
+    res.json(await assist(input, deadline(res)));
+  }),
+);
 router.post(
   "/analyze",
   limit(10),
