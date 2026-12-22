@@ -13,6 +13,7 @@ import analysis from "./routes/analysis.js";
 const app = express();
 if (process.env.TRUST_PROXY_HOPS)
   app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
+else if (process.env.RENDER === "true") app.set("trust proxy", 1);
 const origins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
   .map((s) => s.trim().replace(/\/+$/, ""));
@@ -61,7 +62,7 @@ app.get(["/health", "/api/health"], async (_, res) => {
   }
 });
 app.use("/api", limit(90), express.json({ limit: "512kb" }));
-app.use("/api/auth", auth);
+if (process.env.ACCOUNTS_ENABLED === "true") app.use("/api/auth", auth);
 app.use("/api", analysis);
 app.use((_, res) => res.status(404).json({ error: "Route not found." }));
 app.use((err, req, res, next) => {

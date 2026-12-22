@@ -56,8 +56,16 @@ function Paper({ draft, name, contact, theme, letter }) {
   );
 }
 
-export default function Studio({ source = "", job = "", onAnalyze }) {
-  const [tab, setTab] = useState(0);
+export default function Studio({
+  source = "",
+  job = "",
+  onAnalyze,
+  page,
+  navigate,
+}) {
+  const [localTab, setLocalTab] = useState(0);
+  const tab = page ?? localTab,
+    setTab = navigate ?? setLocalTab;
   const [name, setName] = useState(""),
     [contact, setContact] = useState("");
   const [theme, setTheme] = useState("classic");
@@ -158,7 +166,7 @@ export default function Studio({ source = "", job = "", onAnalyze }) {
       <div className="screen">
         <div className="eyebrow text-blue-700">Career studio</div>
         <h1>{tabs[tab]}</h1>
-        <div className="tools">
+        <div className="tools studio-tabs">
           {tabs.map((label, i) => (
             <button
               key={label}
@@ -174,9 +182,9 @@ export default function Studio({ source = "", job = "", onAnalyze }) {
           ))}
         </div>
         <p className="note">
-          Drafts stay in this tab until refresh or sign-out. AI actions send
-          draft sections, target role and relevant notes or answers to Gemini.
-          Verify suggested facts before use.
+          Drafts stay in this tab until refresh. AI actions send draft sections,
+          target role and relevant notes or answers to Gemini. Verify suggested
+          facts before use.
         </p>
       </div>
       <fieldset disabled={!!pending} className="min-w-0">

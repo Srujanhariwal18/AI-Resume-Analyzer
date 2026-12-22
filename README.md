@@ -4,11 +4,11 @@ CareerLens extracts PDF and DOCX text, checks resume structure, compares two ver
 
 ## Career studio
 
-Open **Career studio** after signing in. Write sections manually, import parsed text from Overview, or generate a draft from notes. Switch between Classic, Modern and Minimal layouts. Review section suggestions before applying them. Undo restores the last AI change. Print your resume or cover letter using the browser's Save as PDF option.
+Guest mode is enabled by default. Choose Resume builder, Cover letter, Mock interview or Skill roadmap from the navigation. Write sections manually, import parsed text from Overview, or generate a draft from notes. Switch between Classic, Modern and Minimal layouts. Review section suggestions before applying them. Undo restores the last AI change. Print your resume or cover letter using the browser's Save as PDF option.
 
 Supply a target role for the editable cover letter and four-week skill plan. Practice three interview questions and request feedback on each answer. When Gemini times out or returns an unusable result, the interview and roadmap offer labeled templates or basic text checks. Changing the role or editing the draft clears dependent results. The editor keeps drafts in memory during navigation. Save a PDF before refreshing or signing out.
 
-POST /api/studio accepts authenticated JSON with action, draft and role. Actions are build, improve, letter, questions, review and roadmap. Each AI action uses one daily unit. Inputs are sent to Gemini and studio results are excluded from analysis history. Numeric checks cannot verify every claim. Review generated text before use.
+POST /api/studio accepts guest JSON with action, draft and role. Actions are build, improve, letter, questions, review and roadmap. Each AI action uses one daily unit. Inputs are sent to Gemini and studio results are excluded from analysis history. Numeric checks cannot verify every claim. Review generated text before use.
 
 ## Local setup
 
@@ -21,7 +21,7 @@ npm ci --prefix server
 
 Copy server/.env.example to server/.env if you have no local configuration. Set MONGODB_URI and GEMINI_API_KEY. GEMINI_MODEL defaults to gemini-3.6-flash. Use a model available to your account that accepts PDFs and JSON output. Set CLIENT_URL to exact allowed origins, separated by commas. Keep all secrets server-side.
 
-Run `npm run server` and `npm run dev` in separate terminals. Open http://localhost:5173 and register a username. The development server proxies /api to port 5000. Use VITE_API_URL only for separate API hosting.
+Run `npm run server` and `npm run dev` in separate terminals. Open http://localhost:5173 and open the guest workspace. The development server proxies /api to port 5000. Use VITE_API_URL only for separate API hosting.
 
 ## Verification
 
@@ -35,7 +35,9 @@ Install both dependency trees before testing. Integration tests use an isolated 
 
 ## Data handling and migration
 
-- The browser keeps the bearer token in memory. Refreshing loses the local token. Sign-out revokes the server session. Sessions expire after eight hours. Usernames are local accounts without password recovery.
+The login UI is turned off. Account API routes and history are disabled by default. Existing records stay private. Guest users cannot save reports. Set ACCOUNTS_ENABLED=true only when restoring account support.
+
+- The browser keeps the bearer token in memory. Refreshing loses the local token. When accounts are enabled, sign-out revokes the server session. Sessions expire after eight hours. Usernames are local accounts without password recovery.
 - Selecting a file sends it to the API for text extraction. Analysis sends resume text, PDF bytes when available, and job descriptions to Gemini. DOCX files use extracted text. Scans with no extracted text use Gemini transcription. Review the provider's retention terms before processing personal data.
 - Saving is off by default. Saved reports include the filename, derived keywords, coaching excerpts and a fingerprint for reuse within that account. Full source documents and raw resume fields are excluded. Comparisons are transient. Expired reports disappear from queries immediately and MongoDB TTL indexes remove them asynchronously.
 - Legacy rows without an owner remain inaccessible and have no automatic expiration. Before rollout, back up and inventory them, restrict access to the old deployment and arrange an authorized migration or deletion. Never assign old records by filename. The old API allowed global access. Review historical access logs if it was public.

@@ -32,7 +32,15 @@ router.post(
 );
 router.use(
   database,
-  signedIn,
+  (req, res, next) => {
+    const guestTool =
+      req.method === "POST" &&
+      ["/analyze", "/compare", "/studio"].includes(req.path);
+    if (guestTool && !req.get("Authorization")) return next();
+    if (process.env.ACCOUNTS_ENABLED !== "true")
+      return res.status(403).json({ error: "Account history is disabled." });
+    return signedIn(req, res, next);
+  },
   route(async (req, res, next) => {
     await Analysis.init();
     next();
@@ -44,7 +52,7 @@ const byId = (req, id) => {
   return { ...visible(req), _id: id };
 };
 async function spend(req, cost) {
-  await quota("user:" + req.owner, 20, cost);
+  if (req.owner) await quota("user:" + req.owner, 20, cost);
   await quota("address:" + req.ip, 60, cost);
   await quota("daily", 500, cost);
 }
@@ -78,6 +86,8 @@ router.post(
   upload.single("resume"),
   route(async (req, res) => {
     const { resumeText, jobs, save } = input.parse(req.body || {});
+    if (save === "true" && !req.owner)
+      throw fail(403, "Guest reports cannot be saved.");
     if (Boolean(req.file) === Boolean(resumeText))
       throw fail(400, "Submit one resume as a file or as text.");
     const doc = req.file

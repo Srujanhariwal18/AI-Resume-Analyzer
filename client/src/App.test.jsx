@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import Account from "./components/Account";
+import App from "./App";
 import { compareResumes } from "./api";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it("signs in and submits a private text analysis", async () => {
+it("opens without sign-in and submits a private text analysis", async () => {
   const report = {
     resumeFileName: "report.txt",
     breakdown: [],
@@ -21,27 +21,22 @@ it("signs in and submits a private text analysis", async () => {
   };
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ name: "alice", token: "session" }))
+
     .mockResolvedValueOnce(Response.json(report));
   vi.stubGlobal("fetch", fetch);
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
-  render(<Account />);
-  fireEvent.change(screen.getByLabelText("Username"), {
-    target: { value: "alice" },
-  });
-  fireEvent.change(screen.getByLabelText(/Password/), {
-    target: { value: "a long password" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  render(<App />);
+  expect(screen.queryByText("Sign in")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Paste text" }));
   fireEvent.change(
     await screen.findByPlaceholderText(/Paste your resume content/),
     { target: { value: "Skills" } },
   );
   fireEvent.click(document.getElementById("start-analysis-btn"));
   await screen.findByText("How your score was calculated");
-  const opts = fetch.mock.calls[1][1];
+  const opts = fetch.mock.calls[0][1];
   expect(opts.body.get("save")).toBe("false");
-  expect(opts.headers.Authorization).toBe("Bearer session");
+  expect(opts.headers.Authorization).toBeUndefined();
 });
 it("sends both files as multipart data", async () => {
   const fetch = vi.fn().mockResolvedValue(Response.json({}));

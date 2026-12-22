@@ -3,6 +3,7 @@ import request from "supertest";
 import { disconnectDB } from "./db.js";
 import assert from "node:assert/strict";
 process.env.NODE_ENV = "test";
+process.env.ACCOUNTS_ENABLED = "true";
 process.env.GEMINI_API_KEY = "synthetic";
 process.env.GEMINI_MODEL = "synthetic";
 const db = await MongoMemoryServer.create();

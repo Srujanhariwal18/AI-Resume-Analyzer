@@ -8,6 +8,7 @@ import Analysis from "./models/Analysis.js";
 import { jsPDF } from "../client/node_modules/jspdf/dist/jspdf.node.min.js";
 import JSZip from "jszip";
 process.env.NODE_ENV = "test";
+process.env.ACCOUNTS_ENABLED = "true";
 process.env.GEMINI_API_KEY = "test";
 process.env.GEMINI_MODEL = "test";
 const { default: app } = await import("./index.js");
@@ -15,6 +16,7 @@ let db,
   a,
   b,
   invalid = false;
+app.set("trust proxy", "loopback");
 const api = request(app);
 const feedback = {
   transcript: "Skills\nReact",
@@ -248,7 +250,7 @@ test("studio validates context, excludes invented numbers and leaves history unt
   };
   const body = { draft, action: "improve", role: "" };
   const count = await Analysis.countDocuments();
-  await api.post("/api/studio").send(body).expect(401);
+  await api.post("/api/studio").send({}).expect(400);
   await post("studio")
     .send({ ...body, action: "letter" })
     .expect(400);
@@ -287,7 +289,7 @@ test("studio validates context, excludes invented numbers and leaves history unt
               },
             ],
           });
-    const r = await post("studio").send(body).expect(200);
+    const r = await api.post("/api/studio").send(body).expect(200);
     assert.equal(attempts, 2);
     assert.deepEqual(
       r.body.changes.map((x) => x.section),
@@ -381,4 +383,20 @@ test("production preflight allows CareerLens and rejects unrelated origins", asy
     ],
     undefined,
   );
+});
+
+test("guests can analyze without saving or accessing any history", async () => {
+  const count = await Analysis.countDocuments();
+  await api
+    .post("/api/analyze")
+    .set("X-Forwarded-For", "192.0.2.30")
+    .send({ resumeText: "React" })
+    .expect(200);
+  await api
+    .post("/api/analyze")
+    .set("X-Forwarded-For", "192.0.2.30")
+    .send({ resumeText: "React", save: "true" })
+    .expect(403);
+  await api.delete("/api/history").expect(401);
+  assert.equal(await Analysis.countDocuments(), count);
 });
