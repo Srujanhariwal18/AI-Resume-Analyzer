@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, lazy, Suspense } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  lazy,
+  Suspense,
+} from "react";
 import {
   LayoutDashboard,
   ScanLine,
@@ -198,6 +205,7 @@ export default function App() {
     name: "Pasted resume",
     result: false,
   });
+  const restored = useRef(null);
   const main = useRef(null),
     nav = useRef(null),
     menu = useRef(null);
@@ -205,7 +213,11 @@ export default function App() {
     let active = true;
     get(storageKey)
       .then((value) => {
-        if (active) update(value && remember ? schema.parse(value) : fresh());
+        if (active) {
+          restored.current = value && remember ? schema.parse(value) : fresh();
+          update(restored.current);
+          if (remember) status(value ? "Saved on device" : "Autosave on");
+        }
       })
       .catch(() => {
         if (active) {
@@ -232,19 +244,28 @@ export default function App() {
       window.removeEventListener("offline", net);
     };
   }, []);
-  useEffect(() => {
-    if (!data || !remember) return;
+  useLayoutEffect(() => {
+    if (!data || !remember || data === restored.current) return;
     let active = true;
     status("Saving…");
+    const warn = (event) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
     set(storageKey, data)
       .then(() => {
-        if (active) status("Saved on device");
+        if (active) {
+          window.removeEventListener("beforeunload", warn);
+          status("Saved on device");
+        }
       })
       .catch(() => {
         if (active) status("Save failed · export now");
       });
     return () => {
       active = false;
+      window.removeEventListener("beforeunload", warn);
     };
   }, [data, remember]);
   useEffect(() => {
@@ -292,11 +313,14 @@ export default function App() {
       )
     )
       return;
+    restored.current = null;
     save(value);
     writePref("lens-save", value ? "on" : "off");
     if (!value) {
-      status("Session only");
-      del(storageKey).catch(() => status("Could not remove stored copy"));
+      status("Clearing…");
+      del(storageKey)
+        .then(() => status("Session only"))
+        .catch(() => status("Could not remove stored copy"));
     }
   }
   const patch = (values) => update((d) => ({ ...d, ...values }));
@@ -408,7 +432,7 @@ export default function App() {
               aria-label={"Storage settings. " + saved}
             >
               {online ? <HardDrive /> : <WifiOff />}
-              <span>{online ? saved : "Offline"}</span>
+              <span>{online ? saved : "Offline · " + saved}</span>
             </button>
             <button
               className="ghost"

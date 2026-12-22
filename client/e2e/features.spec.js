@@ -11,6 +11,8 @@ const input = (p, name) =>
   name === "Version 1" || name === "Version 2" || name === "Letter text"
     ? p.getByRole("textbox", { name, exact: true })
     : p.getByLabel(name, { exact: true });
+const saved = async (p) =>
+  expect(button(p, "Storage settings. Saved on device")).toBeVisible();
 const errors = [];
 test.beforeEach(async ({ page }) => {
   errors.length = 0;
@@ -116,6 +118,8 @@ test("tracker, interview, quiz, study plan and progress", async ({
   await expect(p.getByText(/Correct\. Sets/)).toBeVisible();
   await button(p, "Skill roadmap").click();
   await input(p, "Completed week 1").check();
+  await expect(p.getByText("1 of 4 milestones")).toBeVisible();
+  await saved(p);
   await p.reload();
   await expect(p.getByText("1 of 4 milestones")).toBeVisible();
 });
@@ -190,6 +194,7 @@ test("offline cold reload and English scan OCR", async ({
   await expect(p.getByText("How your score was calculated")).toBeVisible();
   await button(p, "Edit in builder").click();
   await input(p, "Full name").fill("Offline Person");
+  await saved(p);
   await p.reload();
   await expect(input(p, "Full name")).toHaveValue("Offline Person");
 });
@@ -306,6 +311,7 @@ test("backup controls, local export and restoration with encrypted transport", a
   await expect(p.getByText(/Encrypted backup saved/)).toBeVisible();
   expect(record.token).not.toEqual(code);
   expect(record.payload).not.toContain("Private sample");
+  await saved(p);
   await p.reload();
   await input(p, "Recovery code").fill(code);
   await expect(button(p, "Upload encrypted")).toBeEnabled();
@@ -327,6 +333,7 @@ test("backup controls, local export and restoration with encrypted transport", a
   });
   await expect(p.getByText(/Local workspace imported/)).toBeVisible();
   await input(p, "Autosave on this device").uncheck();
+  await expect(button(p, "Storage settings. Session only")).toBeVisible();
   await p.reload();
   await button(p, "Resume builder").click();
   await expect(input(p, "Full name")).toHaveValue("");
