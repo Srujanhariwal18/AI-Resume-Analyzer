@@ -363,3 +363,22 @@ test("structured roadmap evidence survives validation", async () => {
     global.fetch = previous;
   }
 });
+
+test("production preflight allows CareerLens and rejects unrelated origins", async () => {
+  const origin = "https://ai-resume-analyzer-delta-six.vercel.app";
+  const preflight = (site) =>
+    api
+      .options("/api/studio")
+      .set("Origin", site)
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "authorization,content-type");
+  await preflight(origin)
+    .expect(204)
+    .expect("Access-Control-Allow-Origin", origin);
+  assert.equal(
+    (await preflight(origin + ".example.org")).headers[
+      "access-control-allow-origin"
+    ],
+    undefined,
+  );
+});

@@ -15,7 +15,10 @@ if (process.env.TRUST_PROXY_HOPS)
   app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
 const origins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
-  .map((s) => s.trim());
+  .map((s) => s.trim().replace(/\/+$/, ""));
+if (process.env.NODE_ENV !== "development") {
+  origins.push("https://ai-resume-analyzer-delta-six.vercel.app");
+}
 app.use(
   helmet(),
   cors({ origin: origins, methods: ["GET", "POST", "DELETE"] }),
