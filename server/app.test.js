@@ -327,3 +327,39 @@ test("practice templates are identified when Gemini is unavailable", async () =>
     invalid = false;
   }
 });
+
+test("structured roadmap evidence survives validation", async () => {
+  const draft = {
+    summary: "Student",
+    education: "",
+    skills: "JavaScript",
+    experience: "",
+    projects: "",
+  };
+  const week = {
+    skill: "TypeScript",
+    evidence: { role_requirement: "Typed code", resume_shows: "JavaScript" },
+    practice: "Convert an app",
+    milestone: "Run the compiler",
+  };
+  const previous = global.fetch;
+  try {
+    global.fetch = async () =>
+      Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: JSON.stringify({ weeks: Array(4).fill(week) }) }],
+            },
+          },
+        ],
+      });
+    const r = await post("studio")
+      .send({ draft, action: "roadmap", role: "TypeScript developer" })
+      .expect(200);
+    assert.equal(r.body.weeks[0].evidence, "Typed code — JavaScript");
+    assert.equal(r.body.fallback, undefined);
+  } finally {
+    global.fetch = previous;
+  }
+});

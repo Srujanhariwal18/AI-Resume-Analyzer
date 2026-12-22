@@ -33,7 +33,7 @@ const plans = {
   ],
   questions: [
     z.object({ questions: z.array(short).length(3) }),
-    "Return questions, three distinct interview questions as strings. Ask one about a specific resume detail, one role-specific problem, one behavioral question. Do not give answers.",
+    'Return exactly {"questions":["question one","question two","question three"]} with three distinct interview questions as plain strings. Ask one about a specific resume detail, one role-specific problem, one behavioral question. Do not give answers.',
   ],
   review: [
     z.object({ strength: short, improvement: short, followUp: short }),
@@ -45,14 +45,19 @@ const plans = {
         .array(
           z.object({
             skill: short,
-            evidence: short,
+            evidence: z.union([
+              short,
+              z
+                .object({ role_requirement: short, resume_shows: short })
+                .transform((v) => v.role_requirement + " — " + v.resume_shows),
+            ]),
             practice: short,
             milestone: short,
           }),
         )
         .length(4),
     }),
-    "Identify gaps between the role and resume. Return weeks, an array of four progressive weekly plans with skill, evidence (role requirement and what the resume does or does not show), practice (exercise), milestone (measurable deliverable). If no gaps, deepen existing skills.",
+    "Identify gaps between the role and resume. Return weeks, an array of four progressive weekly plans with exactly four string values per week: skill, evidence (one sentence combining the role requirement and what the resume does or does not show), practice (exercise), milestone (measurable deliverable). Never use nested objects or arrays for these values. If no gaps, deepen existing skills.",
   ],
 };
 export const studioInput = z
