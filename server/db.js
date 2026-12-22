@@ -14,19 +14,26 @@ export function databaseStatus() {
   };
 }
 
-export function ensureDatabase() {
-  if (isDatabaseConnected()) {
-    return;
+// Retry connection setup once. Never replay a write or an authentication failure.
+export async function connectWithRetry(open) {
+  try {
+    return await open();
+  } catch (error) {
+    const transient =
+      [
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ETIMEOUT",
+        "ECONNREFUSED",
+        "ESERVFAIL",
+      ].includes(error.code) || error.name === "MongooseServerSelectionError";
+    if (!transient || error.code === 18) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return open();
   }
-
-  const error = new Error(
-    "Database is unavailable. Verify MONGODB_URI and MongoDB Atlas Network Access, then restart the server."
-  );
-  error.statusCode = 503;
-  throw error;
 }
 
-export async function connectDB() {
+export async function connectDB(options = {}) {
   if (isDatabaseConnected()) {
     return mongoose.connection;
   }
@@ -38,26 +45,22 @@ export async function connectDB() {
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
     throw new Error(
-      "MONGODB_URI is required. Add a valid MongoDB connection string to the server environment."
+      "MONGODB_URI is required. Add a valid MongoDB connection string to the server environment.",
     );
   }
 
   mongoose.set("strictQuery", true);
 
-  connectionPromise = mongoose
-    .connect(uri, {
+  connectionPromise = connectWithRetry(() =>
+    mongoose.connect(uri, {
+      ...options,
       serverSelectionTimeoutMS: 10_000,
       connectTimeoutMS: 10_000,
-    })
-    .then((connection) => {
-      console.log(
-        `MongoDB connected to ${connection.connection.host}/${connection.connection.name}`
-      );
-      return connection;
-    })
-    .catch((error) => {
+    }),
+  )
+    .then(() => mongoose.connection)
+    .finally(() => {
       connectionPromise = null;
-      throw new Error(`MongoDB connection failed: ${error.message}`);
     });
 
   return connectionPromise;

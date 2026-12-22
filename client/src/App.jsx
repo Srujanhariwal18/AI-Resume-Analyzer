@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, lazy, useRef } from "react";
 import {
   Sparkles,
   Loader2,
@@ -31,12 +31,13 @@ import ScoreCard from "./components/ScoreCard";
 import FeedbackList from "./components/FeedbackList";
 import SkillChips from "./components/SkillChips";
 import BulletRewrites from "./components/BulletRewrites";
-import History from "./components/History";
+const History = lazy(() => import("./components/History"));
 import ResultSkeleton from "./components/ResultSkeleton";
 import MultiJobMatch from "./components/MultiJobMatch";
-import CompareResumes from "./components/CompareResumes";
+const CompareResumes = lazy(() => import("./components/CompareResumes"));
 import { extractText, analyzeResume, getAnalysisById } from "./api";
-import { generatePdfReport } from "./utils/generatePdfReport";
+import AuditDetails from "./components/AuditDetails";
+import { signOut } from "./api";
 
 const SIDEBAR_NAV = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
@@ -48,12 +49,12 @@ const SIDEBAR_NAV = [
   { id: "history", label: "History", icon: HistoryIcon },
 ];
 
-export default function App() {
+export default function App({ user }) {
   const [activeNav, setActiveNav] = useState("overview");
   const [file, setFile] = useState(null);
   const [resumeText, setResumeText] = useState("");
-  const [fileBase64, setFileBase64] = useState("");
-  const [fileMimeType, setFileMimeType] = useState("");
+  const [save, setSave] = useState(false);
+  const generation = useRef(0);
 
   // Multi-job description support (up to 3)
   const [jobDescriptions, setJobDescriptions] = useState([""]);
@@ -66,26 +67,25 @@ export default function App() {
   const [historyKey, setHistoryKey] = useState(0);
 
   const handleFileSelect = async (selectedFile) => {
-    if (!selectedFile) return;
+    const id = ++generation.current;
     setFile(selectedFile);
+    setResumeText("");
     setError(null);
-    setExtracting(true);
     setResult(null);
-
+    setExtracting(Boolean(selectedFile));
+    if (!selectedFile) return;
     try {
       const data = await extractText(selectedFile);
-      setResumeText(data.text || "");
-      setFileBase64(data.fileBase64 || "");
-      setFileMimeType(data.mimeType || "");
-    } catch (err) {
-      setError(err.message || "Failed to extract text from file.");
-      setResumeText("");
-      setFileBase64("");
+      if (id === generation.current) setResumeText(data.text);
+    } catch (e) {
+      if (id === generation.current) {
+        setFile(null);
+        setError(e.message);
+      }
     } finally {
-      setExtracting(false);
+      if (id === generation.current) setExtracting(false);
     }
   };
-
   const handleJobDescChange = (idx, value) => {
     setJobDescriptions((prev) => {
       const updated = [...prev];
@@ -107,7 +107,9 @@ export default function App() {
 
   const handleAnalyze = async () => {
     if (!file && !resumeText.trim()) {
-      setError("Please upload a PDF/DOCX file or paste your resume text to begin.");
+      setError(
+        "Please upload a PDF/DOCX file or paste your resume text to begin.",
+      );
       return;
     }
 
@@ -120,18 +122,18 @@ export default function App() {
 
     try {
       const resData = await analyzeResume({
-        resumeText: resumeText.trim(),
-        resumeFileName: file ? file.name : "Pasted_Resume_Text.txt",
-        jobDescriptions: filledJobs.length > 0 ? filledJobs : undefined,
-        jobDescription: filledJobs.length === 1 ? filledJobs[0].description : undefined,
-        fileBase64: !resumeText && fileMimeType === "application/pdf" ? fileBase64 : undefined,
-        mimeType: !resumeText && fileMimeType === "application/pdf" ? fileMimeType : undefined,
+        file,
+        resumeText,
+        jobs: filledJobs.map((j) => j.description),
+        save,
       });
       setResult(resData);
       setHistoryKey((prev) => prev + 1);
       setActiveNav("overview");
       setTimeout(() => {
-        const resultElement = document.getElementById("analysis-results-section");
+        const resultElement = document.getElementById(
+          "analysis-results-section",
+        );
         if (resultElement) {
           resultElement.scrollIntoView({ behavior: "smooth", block: "start" });
         }
@@ -151,7 +153,9 @@ export default function App() {
       setResult(selectedDoc);
       setActiveNav("overview");
       setTimeout(() => {
-        const resultElement = document.getElementById("analysis-results-section");
+        const resultElement = document.getElementById(
+          "analysis-results-section",
+        );
         if (resultElement) {
           resultElement.scrollIntoView({ behavior: "smooth", block: "start" });
         }
@@ -164,7 +168,10 @@ export default function App() {
   };
 
   const handleDownloadReport = () => {
-    if (result) generatePdfReport(result);
+    if (result)
+      import("./utils/generatePdfReport")
+        .then((m) => m.generatePdfReport(result))
+        .catch(() => setError("PDF export failed."));
   };
 
   // Calculate readiness step (0/2, 1/2, or 2/2)
@@ -175,14 +182,15 @@ export default function App() {
   const multiJob = result?.jobMatches && result.jobMatches.length > 1;
 
   // Active section title for breadcrumb
-  const currentNav = SIDEBAR_NAV.find((n) => n.id === activeNav) || SIDEBAR_NAV[0];
+  const currentNav =
+    SIDEBAR_NAV.find((n) => n.id === activeNav) || SIDEBAR_NAV[0];
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex font-sans antialiased">
       {/* ══════════════════════════════════════════════════════ */}
       {/* LEFT SIDEBAR (Dark Theme) */}
       {/* ══════════════════════════════════════════════════════ */}
-      <aside className="w-60 bg-[#0B1120] text-slate-300 flex flex-col justify-between shrink-0 border-r border-slate-800/80 select-none z-30 min-h-screen sticky top-0">
+      <aside className="hidden md:flex w-60 bg-[#0B1120] text-slate-300 flex-col justify-between shrink-0 border-r border-slate-800/80 select-none z-30 min-h-screen sticky top-0">
         <div>
           {/* Brand Logo Header */}
           <div className="px-6 py-5 flex items-center gap-2.5 border-b border-slate-800/60">
@@ -235,7 +243,7 @@ export default function App() {
         <div className="p-4 border-t border-slate-800/60 text-xs">
           <div className="flex items-center gap-2 px-2 py-1 text-slate-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-[11px] font-medium">Gemini 3.6 Connected</span>
+            <span className="text-[11px] font-medium">Signed in as {user}</span>
           </div>
         </div>
       </aside>
@@ -246,8 +254,19 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC]">
         {/* Top Navbar */}
         <header className="h-14 bg-white border-b border-slate-200/80 px-6 sm:px-8 flex items-center justify-between shrink-0 sticky top-0 z-20">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 font-display">
+          <select
+            className="md:hidden"
+            aria-label="Workspace"
+            value={activeNav}
+            onChange={(e) => setActiveNav(e.target.value)}
+          >
+            {SIDEBAR_NAV.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.label}
+              </option>
+            ))}
+          </select>
+          <div className="hidden md:flex items-center gap-2 text-xs font-semibold text-slate-500 font-display">
             <span className="text-slate-400">Workspace</span>
             <span>&gt;</span>
             <span className="text-slate-900 font-bold">{currentNav.label}</span>
@@ -257,7 +276,9 @@ export default function App() {
           <div className="flex items-center gap-4 text-xs font-medium text-slate-500">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-600 font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Changes saved locally</span>
+              <button onClick={() => signOut().catch(() => {})}>
+                Sign out
+              </button>
             </div>
             <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">
               <Activity className="w-3.5 h-3.5" />
@@ -267,7 +288,6 @@ export default function App() {
 
         {/* Scrollable Main Area */}
         <main className="flex-1 p-6 sm:p-10 max-w-5xl mx-auto w-full space-y-10">
-
           {/* ══════════════════════════════════════════════ */}
           {/* VIEW: OVERVIEW & MAIN WORKSPACE */}
           {/* ══════════════════════════════════════════════ */}
@@ -280,10 +300,12 @@ export default function App() {
                     Resume intelligence
                   </span>
                   <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-950 tracking-tight leading-tight">
-                    Make your resume <span className="text-blue-600">work harder.</span>
+                    Make your resume{" "}
+                    <span className="text-blue-600">work harder.</span>
                   </h1>
                   <p className="text-sm text-slate-500 font-medium max-w-xl">
-                    A focused workspace for turning your experience into your next opportunity.
+                    A focused workspace for turning your experience into your
+                    next opportunity.
                   </p>
                 </div>
 
@@ -318,8 +340,13 @@ export default function App() {
                     <span>✦</span> START A NEW AUDIT
                   </span>
                   <span className="font-display font-extrabold text-slate-900 text-sm">
-                    <span className="text-blue-600 text-base">{readyCount}</span>
-                    <span className="text-slate-400 font-normal"> / 2 ready</span>
+                    <span className="text-blue-600 text-base">
+                      {readyCount}
+                    </span>
+                    <span className="text-slate-400 font-normal">
+                      {" "}
+                      / 2 ready
+                    </span>
                   </span>
                 </div>
 
@@ -329,7 +356,8 @@ export default function App() {
                     Bring your resume. Leave with clarity.
                   </h3>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Upload a file or paste your text to unlock a structural audit, role matching, and impact recommendations.
+                    Upload a file or paste your text to unlock a structural
+                    audit, role matching, and impact recommendations.
                   </p>
                 </div>
 
@@ -337,10 +365,16 @@ export default function App() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Left Column: Dropzone */}
                   <div className="h-full">
-                    <FileUpload file={file} onFileSelect={handleFileSelect} />
+                    <FileUpload
+                      key={file?.name || "empty"}
+                      file={file}
+                      onFileSelect={handleFileSelect}
+                      onFileRemove={() => handleFileSelect(null)}
+                    />
                     {extracting && (
                       <p className="text-xs text-blue-600 flex items-center gap-1.5 justify-center mt-2 font-medium">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Extracting resume text…
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />{" "}
+                        Extracting resume text…
                       </p>
                     )}
                   </div>
@@ -350,7 +384,7 @@ export default function App() {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-bold text-slate-700 font-display">
-                          Or paste resume text
+                          {file ? "Parsing preview" : "Or paste resume text"}
                         </span>
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                           Optional
@@ -358,9 +392,15 @@ export default function App() {
                       </div>
                       <textarea
                         rows={4}
+                        readOnly={!!file}
+                        maxLength={60000}
                         value={resumeText}
                         onChange={(e) => setResumeText(e.target.value)}
-                        placeholder="Paste your resume content here..."
+                        placeholder={
+                          file
+                            ? "No text detected. Gemini will attempt transcription."
+                            : "Paste your resume content here..."
+                        }
                         className="w-full bg-transparent border-0 p-0 text-xs text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:ring-0 leading-relaxed font-sans"
                       />
                     </div>
@@ -378,7 +418,11 @@ export default function App() {
                       onClick={() => setShowJobInputs((prev) => !prev)}
                       className="text-xs font-bold text-blue-600 hover:text-blue-700 font-display flex items-center gap-1.5 cursor-pointer"
                     >
-                      <span>{showJobInputs ? "Hide Target Job Descriptions" : "+ Add Target Job Description(s) (Optional)"}</span>
+                      <span>
+                        {showJobInputs
+                          ? "Hide Target Job Descriptions"
+                          : "+ Add Target Job Description(s) (Optional)"}
+                      </span>
                     </button>
 
                     {showJobInputs && jobDescriptions.length < 3 && (
@@ -413,7 +457,9 @@ export default function App() {
                           <textarea
                             rows={3}
                             value={desc}
-                            onChange={(e) => handleJobDescChange(idx, e.target.value)}
+                            onChange={(e) =>
+                              handleJobDescChange(idx, e.target.value)
+                            }
                             placeholder={`Paste job description #${idx + 1} or key role requirements here…`}
                             className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
                           />
@@ -427,13 +473,27 @@ export default function App() {
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-100">
                   <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                    <span>Your content stays private in your browser session</span>
+                    <span>
+                      Files go to our server for parsing. Analysis sends resume
+                      text, original PDFs and job descriptions to Google Gemini.{" "}
+                      <label className="block mt-2">
+                        <input
+                          type="checkbox"
+                          checked={save}
+                          onChange={(e) => setSave(e.target.checked)}
+                        />{" "}
+                        Save report and filename for 30 days. Reports may
+                        contain resume excerpts.
+                      </label>
+                    </span>
                   </div>
 
                   <button
                     id="start-analysis-btn"
                     onClick={handleAnalyze}
-                    disabled={(!file && !resumeText.trim()) || loading || extracting}
+                    disabled={
+                      (!file && !resumeText.trim()) || loading || extracting
+                    }
                     className="w-full sm:w-auto px-7 py-3 rounded-xl font-display font-bold text-sm bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 cursor-pointer"
                   >
                     {loading ? (
@@ -458,7 +518,10 @@ export default function App() {
               {/* ANALYSIS RESULTS SECTION */}
               {/* ══════════════════════════════════════════ */}
               {result && !loading && (
-                <div id="analysis-results-section" className="space-y-8 pt-6 animate-slide-up">
+                <div
+                  id="analysis-results-section"
+                  className="space-y-8 pt-6 animate-slide-up"
+                >
                   {/* Results Top Header */}
                   <div className="saas-card p-5 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div>
@@ -466,12 +529,14 @@ export default function App() {
                         <FileCheck className="w-5 h-5 text-blue-600" />
                         Audit Results & Insights
                       </h3>
-                      <p className="text-xs text-slate-500">File: {result.resumeFileName}</p>
+                      <p className="text-xs text-slate-500">
+                        File: {result.resumeFileName}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-3 self-end sm:self-auto">
                       <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-display">
-                        ✓ Verified by Gemini 3.6
+                        AI-assisted feedback
                       </span>
                       <button
                         onClick={handleDownloadReport}
@@ -482,42 +547,70 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-
                   {/* Radial Gauge Scores */}
-                  <div className={`grid gap-4 ${result.jobMatch ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
-                    <ScoreCard label="Overall ATS Readability" score={result.overallScore} />
+                  <div
+                    className={`grid gap-4 ${result.jobMatch ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}
+                  >
+                    <ScoreCard
+                      label="CareerLens score"
+                      score={result.overallScore}
+                    />
                     {result.jobMatch && (
-                      <ScoreCard label="Job Match Benchmark" score={result.jobMatch.matchScore} />
+                      <ScoreCard
+                        label="Role match estimate"
+                        score={result.jobMatch.matchScore}
+                      />
                     )}
                   </div>
-
                   {/* Single Job Sub Breakdown */}
-                  {result.jobMatch && (!result.jobMatches || result.jobMatches.length <= 1) && (
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-3 gap-3">
-                        <ScoreCard label="Hard Skills" score={result.jobMatch.hardSkillsScore} compact />
-                        <ScoreCard label="Soft Skills" score={result.jobMatch.softSkillsScore} compact />
-                        <ScoreCard label="Experience" score={result.jobMatch.experienceScore} compact />
+                  <AuditDetails result={result} />{" "}
+                  {result.jobMatch &&
+                    (!result.jobMatches || result.jobMatches.length <= 1) && (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-3 gap-3">
+                          <ScoreCard
+                            label="Hard Skills"
+                            score={result.jobMatch.hardSkillsScore}
+                            compact
+                          />
+                          <ScoreCard
+                            label="Soft Skills"
+                            score={result.jobMatch.softSkillsScore}
+                            compact
+                          />
+                          <ScoreCard
+                            label="Experience"
+                            score={result.jobMatch.experienceScore}
+                            compact
+                          />
+                        </div>
+                        <SkillChips
+                          matchedSkills={result.jobMatch.matchedSkills}
+                          missingSkills={result.jobMatch.missingSkills}
+                        />
                       </div>
-                      <SkillChips
-                        matchedSkills={result.jobMatch.matchedSkills}
-                        missingSkills={result.jobMatch.missingSkills}
-                      />
-                    </div>
-                  )}
-
+                    )}
                   {/* Multi Job Breakdown */}
                   {multiJob && <MultiJobMatch jobMatches={result.jobMatches} />}
-
                   {/* Feedback Lists */}
                   <div className="space-y-4">
-                    <FeedbackList title="Resume Strengths & Competitive Assets" items={result.strengths} />
-                    <FeedbackList title="ATS Structural & Parsing Warnings" items={result.atsWarnings} />
-                    <FeedbackList title="Formatting Inconsistencies" items={result.formattingIssues} />
+                    <FeedbackList
+                      title="Resume Strengths & Competitive Assets"
+                      items={result.strengths}
+                    />
+                    <FeedbackList
+                      title="ATS Structural & Parsing Warnings"
+                      items={result.atsWarnings}
+                    />
+                    <FeedbackList
+                      title="Formatting Inconsistencies"
+                      items={result.formattingIssues}
+                    />
                   </div>
-
                   {/* Bullet Rewrites */}
-                  <BulletRewrites bulletImprovements={result.bulletImprovements} />
+                  <BulletRewrites
+                    bulletImprovements={result.bulletImprovements}
+                  />
                 </div>
               )}
 
@@ -548,7 +641,8 @@ export default function App() {
                         ATS Structural Audit
                       </h4>
                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Detect layout traps, table parsing issues, and missing standard headers.
+                        Detect layout traps, table parsing issues, and missing
+                        standard headers.
                       </p>
                     </div>
                   </div>
@@ -566,7 +660,8 @@ export default function App() {
                         Multi-Job Match Engine
                       </h4>
                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Compare your experience against up to 3 target roles simultaneously.
+                        Compare your experience against up to 3 target roles
+                        simultaneously.
                       </p>
                     </div>
                   </div>
@@ -584,7 +679,8 @@ export default function App() {
                         Impact Bullet Rewriter
                       </h4>
                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Transform passive duties into quantified impact statements with 1-click copy.
+                        Transform passive duties into quantified impact
+                        statements with 1-click copy.
                       </p>
                     </div>
                   </div>
@@ -602,7 +698,8 @@ export default function App() {
                         Side-by-Side Diff Mode
                       </h4>
                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Benchmark Draft 1 vs Draft 2 to measure exact score delta points.
+                        Benchmark Draft 1 vs Draft 2 to measure exact score
+                        delta points.
                       </p>
                     </div>
                   </div>
@@ -620,7 +717,8 @@ export default function App() {
                         Score Analytics & Trends
                       </h4>
                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Visualize chronological progress, score averages, and highest score records.
+                        Visualize chronological progress, score averages, and
+                        highest score records.
                       </p>
                     </div>
                   </div>
@@ -635,10 +733,10 @@ export default function App() {
                     </div>
                     <div>
                       <h4 className="font-display font-bold text-sm text-slate-900 group-hover:text-blue-600 transition-colors">
-                        Persistent History
+                        Optional history
                       </h4>
                       <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                        Access, review, or export previous resume audit reports anytime.
+                        Review or export saved reports for 30 days.
                       </p>
                     </div>
                   </div>
@@ -658,23 +756,39 @@ export default function App() {
                   ATS Structural Audit & Parsing Verification
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Evaluates formatting compliance, font hierarchy, table structure, and heading standardizations.
+                  Evaluates formatting compliance, font hierarchy, table
+                  structure, and heading standardizations.
                 </p>
               </div>
 
               {result ? (
                 <div className="space-y-6">
-                  <ScoreCard label="ATS Readability Score" score={result.overallScore} />
-                  <FeedbackList title="ATS Structural & Parsing Warnings" items={result.atsWarnings} />
-                  <FeedbackList title="Formatting & Readability Inconsistencies" items={result.formattingIssues} />
-                  <FeedbackList title="Recognized Strengths" items={result.strengths} />
+                  <ScoreCard
+                    label="CareerLens score"
+                    score={result.overallScore}
+                  />
+                  <FeedbackList
+                    title="ATS Structural & Parsing Warnings"
+                    items={result.atsWarnings}
+                  />
+                  <FeedbackList
+                    title="Formatting & Readability Inconsistencies"
+                    items={result.formattingIssues}
+                  />
+                  <FeedbackList
+                    title="Recognized Strengths"
+                    items={result.strengths}
+                  />
                 </div>
               ) : (
                 <div className="saas-card rounded-2xl p-8 text-center space-y-3">
                   <ShieldCheck className="w-10 h-10 text-slate-300 mx-auto" />
-                  <h4 className="font-display font-bold text-base text-slate-800">No active resume analyzed yet</h4>
+                  <h4 className="font-display font-bold text-base text-slate-800">
+                    No active resume analyzed yet
+                  </h4>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Start a new audit from the Overview tab to inspect your resume ATS compatibility.
+                    Start a new audit from the Overview tab to inspect your
+                    resume ATS compatibility.
                   </p>
                   <button
                     onClick={() => setActiveNav("overview")}
@@ -698,7 +812,8 @@ export default function App() {
                   Job Matching & Semantic Skill Analysis
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Scores your resume against specific target roles and flags missing keywords.
+                  Scores your resume against specific target roles and flags
+                  missing keywords.
                 </p>
               </div>
 
@@ -708,11 +823,26 @@ export default function App() {
                     <MultiJobMatch jobMatches={result.jobMatches} />
                   ) : (
                     <>
-                      <ScoreCard label="Target Job Match Score" score={result.jobMatch.matchScore} />
+                      <ScoreCard
+                        label="Target Job Match Score"
+                        score={result.jobMatch.matchScore}
+                      />
                       <div className="grid grid-cols-3 gap-3">
-                        <ScoreCard label="Hard Skills" score={result.jobMatch.hardSkillsScore} compact />
-                        <ScoreCard label="Soft Skills" score={result.jobMatch.softSkillsScore} compact />
-                        <ScoreCard label="Experience" score={result.jobMatch.experienceScore} compact />
+                        <ScoreCard
+                          label="Hard Skills"
+                          score={result.jobMatch.hardSkillsScore}
+                          compact
+                        />
+                        <ScoreCard
+                          label="Soft Skills"
+                          score={result.jobMatch.softSkillsScore}
+                          compact
+                        />
+                        <ScoreCard
+                          label="Experience"
+                          score={result.jobMatch.experienceScore}
+                          compact
+                        />
                       </div>
                       <SkillChips
                         matchedSkills={result.jobMatch.matchedSkills}
@@ -724,9 +854,12 @@ export default function App() {
               ) : (
                 <div className="saas-card rounded-2xl p-8 text-center space-y-3">
                   <Target className="w-10 h-10 text-slate-300 mx-auto" />
-                  <h4 className="font-display font-bold text-base text-slate-800">No Job Description Analyzed</h4>
+                  <h4 className="font-display font-bold text-base text-slate-800">
+                    No Job Description Analyzed
+                  </h4>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Provide a target job description on the Overview page to unlock role match benchmarks.
+                    Provide a target job description on the Overview page to
+                    unlock role match benchmarks.
                   </p>
                   <button
                     onClick={() => setActiveNav("overview")}
@@ -750,18 +883,24 @@ export default function App() {
                   Quantified Bullet Impact Rewriter
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  High-impact action verb rewrites using the Google X-Y-Z formula.
+                  High-impact action verb rewrites using the Google X-Y-Z
+                  formula.
                 </p>
               </div>
 
               {result?.bulletImprovements?.length > 0 ? (
-                <BulletRewrites bulletImprovements={result.bulletImprovements} />
+                <BulletRewrites
+                  bulletImprovements={result.bulletImprovements}
+                />
               ) : (
                 <div className="saas-card rounded-2xl p-8 text-center space-y-3">
                   <Zap className="w-10 h-10 text-slate-300 mx-auto" />
-                  <h4 className="font-display font-bold text-base text-slate-800">No Bullet Rewrites Available</h4>
+                  <h4 className="font-display font-bold text-base text-slate-800">
+                    No Bullet Rewrites Available
+                  </h4>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Analyze a resume to generate actionable bullet point improvements.
+                    Analyze a resume to generate actionable bullet point
+                    improvements.
                   </p>
                   <button
                     onClick={() => setActiveNav("overview")}
@@ -814,7 +953,6 @@ export default function App() {
               />
             </div>
           )}
-
         </main>
       </div>
     </div>

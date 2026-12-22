@@ -1,45 +1,55 @@
-import pdf from "pdf-parse";
-import mammoth from "mammoth";
-
-const DOCX_MIME =
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-/**
- * Extract plain text from an uploaded file buffer.
- *
- * @param {{ mimetype: string, buffer: Buffer, originalname: string }} file
- *   The file object provided by multer (memoryStorage).
- * @returns {Promise<string>} Extracted plain text.
- * @throws {Error} If the file type is not PDF or DOCX.
- */
-export async function extractFileDetails(file) {
-  const { mimetype, buffer, originalname } = file;
-  const fileBase64 = buffer ? buffer.toString("base64") : "";
-
-  if (mimetype === "application/pdf") {
-    let text = "";
-    try {
-      const data = await pdf(buffer);
-      text = data.text || "";
-    } catch (_err) {
-      text = "";
-    }
-    return { text, fileBase64, mimeType: mimetype, originalname };
+import { fork } from "node:child_process";
+import { fail } from "../security.js";
+let busy = 0;
+export async function extract(file) {
+  if (file.size > 5242880) throw fail(413, "Maximum file size is 5 MB.");
+  const pdf =
+    /\.pdf$/i.test(file.originalname) &&
+    file.buffer.subarray(0, 5).toString() === "%PDF-";
+  const word =
+    /\.docx$/i.test(file.originalname) &&
+    file.buffer.length >= 4 &&
+    file.buffer.readUInt32LE(0) === 0x04034b50;
+  if (!pdf && !word) throw fail(400, "Choose a valid PDF or DOCX file.");
+  if (busy >= 4) throw fail(503, "Document processing is busy. Please retry.");
+  const worker = fork(new URL("./parser.js", import.meta.url), [], {
+    execArgv: ["--max-old-space-size=192"],
+    serialization: "advanced",
+    windowsHide: true,
+    env: { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP },
+    stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
+  busy++;
+  let timer;
+  try {
+    const text = await new Promise((resolve, reject) => {
+      const invalid = () =>
+        reject(
+          fail(
+            422,
+            "Unreadable, encrypted or overly complex document. Try a simpler PDF or paste the text.",
+          ),
+        );
+      timer = setTimeout(invalid, 12000);
+      worker.once("message", resolve);
+      worker.once("error", invalid);
+      worker.once("exit", invalid);
+      worker.send({ pdf, bytes: file.buffer }, (err) => {
+        if (err) invalid();
+      });
+    });
+    if (!pdf && !text)
+      throw fail(422, "No text in this DOCX. Upload a PDF or paste the text.");
+    if (text.length > 60000)
+      throw fail(413, "Resume exceeds 60,000 characters.");
+    return {
+      text,
+      pdf: pdf ? file.buffer : null,
+      name: file.originalname.slice(0, 160),
+    };
+  } finally {
+    clearTimeout(timer);
+    worker.kill();
+    busy--;
   }
-
-  if (mimetype === DOCX_MIME) {
-    const result = await mammoth.extractRawText({ buffer });
-    return { text: result.value || "", fileBase64, mimeType: mimetype, originalname };
-  }
-
-  throw new Error(
-    `Unsupported file type "${mimetype}" for "${originalname}". ` +
-      "Please upload a PDF (.pdf) or Word document (.docx)."
-  );
 }
-
-export async function extractText(file) {
-  const details = await extractFileDetails(file);
-  return details.text;
-}
-

@@ -1,44 +1,18 @@
 import mongoose from "mongoose";
-
-const bulletImprovementSchema = new mongoose.Schema(
-  {
-    original: { type: String, required: true },
-    suggested: { type: String, required: true },
-    reason: { type: String, required: true },
-  },
-  { _id: false }
-);
-
-const analysisSchema = new mongoose.Schema({
+const schema = new mongoose.Schema({
+  key: String,
+  owner: { type: mongoose.ObjectId, required: true },
   resumeFileName: { type: String, required: true },
-  resumeText: { type: String, required: true },
-  jobDescription: { type: String, default: "" },
   overallScore: { type: Number, required: true },
-  atsWarnings: [String],
-  formattingIssues: [String],
-  bulletImprovements: [bulletImprovementSchema],
-  strengths: [String],
-  jobMatch: {
-    title: String,
-    matchScore: Number,
-    hardSkillsScore: Number,
-    softSkillsScore: Number,
-    experienceScore: Number,
-    matchedSkills: [String],
-    missingSkills: [String],
-  },
-  jobMatches: [
-    {
-      title: String,
-      matchScore: Number,
-      hardSkillsScore: Number,
-      softSkillsScore: Number,
-      experienceScore: Number,
-      matchedSkills: [String],
-      missingSkills: [String],
-    },
-  ],
+  report: { type: mongoose.Schema.Types.Mixed, required: true },
   createdAt: { type: Date, default: Date.now },
+  expiresAt: {
+    type: Date,
+    required: true,
+    expires: 0,
+    default: () => new Date(Date.now() + 30 * 86400000),
+  },
 });
-
-export default mongoose.model("Analysis", analysisSchema);
+schema.index({ owner: 1, _id: -1 });
+schema.index({ owner: 1, key: 1 });
+export default mongoose.model("Analysis", schema);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { extractText, compareResumes } from "../api";
+import { compareResumes } from "../api";
 import {
   GitCompare,
   Loader2,
@@ -45,8 +45,17 @@ function FileDropZone({ label, file, onFileSelect, extracting }) {
           : "border-2 border-dashed border-slate-200 hover:border-blue-400 bg-slate-50/50 hover:bg-white"
       }`}
     >
-      <input id={id} type="file" accept=".pdf,.docx" className="hidden" onChange={handleChange} />
-      <label htmlFor={id} className="cursor-pointer flex flex-col items-center gap-2">
+      <input
+        id={id}
+        type="file"
+        accept=".pdf,.docx"
+        className="hidden"
+        onChange={handleChange}
+      />
+      <label
+        htmlFor={id}
+        className="cursor-pointer flex flex-col items-center gap-2"
+      >
         <div
           className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
             file
@@ -54,17 +63,25 @@ function FileDropZone({ label, file, onFileSelect, extracting }) {
               : "bg-white border border-slate-200 text-slate-400"
           }`}
         >
-          {file ? <FileText className="w-5 h-5" /> : <UploadCloud className="w-5 h-5" />}
+          {file ? (
+            <FileText className="w-5 h-5" />
+          ) : (
+            <UploadCloud className="w-5 h-5" />
+          )}
         </div>
         <div>
-          <p className="text-xs font-bold text-slate-800 font-display uppercase tracking-wider">{label}</p>
+          <p className="text-xs font-bold text-slate-800 font-display uppercase tracking-wider">
+            {label}
+          </p>
           {file ? (
             <div className="flex items-center gap-1 justify-center mt-1 text-xs text-emerald-600 font-semibold">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span className="truncate max-w-[140px]">{file.name}</span>
             </div>
           ) : (
-            <p className="text-xs text-slate-400 mt-0.5">PDF or DOCX (Max 10 MB)</p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              PDF or DOCX (Max 5 MB)
+            </p>
           )}
           {extracting && (
             <p className="text-xs text-blue-600 flex items-center gap-1 justify-center mt-1 font-medium">
@@ -89,7 +106,9 @@ function ScorePill({ score, label }) {
       >
         {score != null ? Math.round(score) : "—"}
       </div>
-      <p className="text-[10px] font-bold text-slate-500 font-display uppercase tracking-wider">{label}</p>
+      <p className="text-[10px] font-bold text-slate-500 font-display uppercase tracking-wider">
+        {label}
+      </p>
     </div>
   );
 }
@@ -111,7 +130,11 @@ function DiffBadge({ diff }) {
           : "bg-rose-50 text-rose-700 border-rose-200"
       }`}
     >
-      {positive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+      {positive ? (
+        <TrendingUp className="w-4 h-4" />
+      ) : (
+        <TrendingDown className="w-4 h-4" />
+      )}
       {positive ? "+" : ""}
       {Math.round(diff)} Pts Delta
     </span>
@@ -121,32 +144,12 @@ function DiffBadge({ diff }) {
 export default function CompareResumes() {
   const [file1, setFile1] = useState(null);
   const [file2, setFile2] = useState(null);
-  const [resume1Data, setResume1Data] = useState(null);
-  const [resume2Data, setResume2Data] = useState(null);
-  const [extracting1, setExtracting1] = useState(false);
-  const [extracting2, setExtracting2] = useState(false);
   const [jobDescription, setJobDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
-  const handleExtract = async (file, setFileState, setDataState, setExtractingState) => {
-    if (!file) return;
-    setFileState(file);
-    setExtractingState(true);
-    setError(null);
-    try {
-      const data = await extractText(file);
-      setDataState(data);
-    } catch (err) {
-      setError(`Failed to extract text: ${err.message}`);
-    } finally {
-      setExtractingState(false);
-    }
-  };
-
-  const canCompare = resume1Data && resume2Data && !extracting1 && !extracting2;
-
+  const canCompare = file1 && file2;
   const handleCompare = async () => {
     if (!canCompare) return;
     setLoading(true);
@@ -155,18 +158,8 @@ export default function CompareResumes() {
 
     try {
       const data = await compareResumes({
-        resume1: {
-          resumeText: resume1Data.text,
-          resumeFileName: file1.name,
-          fileBase64: resume1Data.fileBase64,
-          mimeType: resume1Data.mimeType,
-        },
-        resume2: {
-          resumeText: resume2Data.text,
-          resumeFileName: file2.name,
-          fileBase64: resume2Data.fileBase64,
-          mimeType: resume2Data.mimeType,
-        },
+        file1,
+        file2,
         jobDescription,
       });
       setResult(data);
@@ -191,7 +184,8 @@ export default function CompareResumes() {
             Resume Version Comparison
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Compare two versions of your resume side-by-side to verify ATS score progression and improvements.
+            Both files are processed on our server. Resume text, PDFs and job
+            details go to Google Gemini. Comparisons are not saved.
           </p>
         </div>
 
@@ -199,21 +193,32 @@ export default function CompareResumes() {
           <FileDropZone
             label="Version 1 (Original)"
             file={file1}
-            extracting={extracting1}
-            onFileSelect={(f) => handleExtract(f, setFile1, setResume1Data, setExtracting1)}
+            onFileSelect={(f) => {
+              if (!loading) {
+                setResult(null);
+                setFile1(f);
+              }
+            }}
           />
           <FileDropZone
             label="Version 2 (Updated)"
             file={file2}
-            extracting={extracting2}
-            onFileSelect={(f) => handleExtract(f, setFile2, setResume2Data, setExtracting2)}
+            onFileSelect={(f) => {
+              if (!loading) {
+                setResult(null);
+                setFile2(f);
+              }
+            }}
           />
         </div>
 
         {/* Target Job Description */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider font-display">
-            Target Job Description <span className="text-slate-400 font-normal lowercase">(optional)</span>
+            Target Job Description{" "}
+            <span className="text-slate-400 font-normal lowercase">
+              (optional)
+            </span>
           </label>
           <textarea
             rows={3}
@@ -258,7 +263,9 @@ export default function CompareResumes() {
         <div className="space-y-6 pt-6 border-t border-slate-200 animate-slide-up">
           <div className="saas-card rounded-2xl p-6 space-y-5">
             <div className="flex items-center justify-between flex-wrap gap-2 pb-4 border-b border-slate-100">
-              <h3 className="font-display font-bold text-base text-slate-900">Score Comparison</h3>
+              <h3 className="font-display font-bold text-base text-slate-900">
+                Score Comparison
+              </h3>
               <DiffBadge diff={diff} />
             </div>
 
@@ -267,34 +274,54 @@ export default function CompareResumes() {
                 <p className="text-xs font-bold text-slate-400 uppercase tracking-wider font-display">
                   Version 1
                 </p>
-                <p className="text-[11px] text-slate-500 truncate max-w-[120px] mx-auto">{file1?.name}</p>
-                <ScorePill score={result.analysis1?.overallScore} label="Overall Score" />
+                <p className="text-[11px] text-slate-500 truncate max-w-[120px] mx-auto">
+                  {file1?.name}
+                </p>
+                <ScorePill
+                  score={result.analysis1?.overallScore}
+                  label="Overall Score"
+                />
               </div>
 
               <div className="flex flex-col items-center justify-center gap-1">
                 <div className="w-8 h-8 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
                   <ArrowRight className="w-4 h-4" />
                 </div>
-                <span className="text-[10px] text-slate-400 font-bold uppercase font-display">Updated To</span>
+                <span className="text-[10px] text-slate-400 font-bold uppercase font-display">
+                  Updated To
+                </span>
               </div>
 
               <div className="space-y-1.5 text-center">
                 <p className="text-xs font-bold text-blue-600 uppercase tracking-wider font-display">
                   Version 2
                 </p>
-                <p className="text-[11px] text-blue-600 truncate max-w-[120px] mx-auto">{file2?.name}</p>
-                <ScorePill score={result.analysis2?.overallScore} label="Overall Score" />
+                <p className="text-[11px] text-blue-600 truncate max-w-[120px] mx-auto">
+                  {file2?.name}
+                </p>
+                <ScorePill
+                  score={result.analysis2?.overallScore}
+                  label="Overall Score"
+                />
               </div>
             </div>
           </div>
 
+          {result.analysis1.jobMatch && (
+            <p>
+              Role match estimate: {result.analysis1.jobMatch.matchScore}% →{" "}
+              {result.analysis2.jobMatch.matchScore}%
+            </p>
+          )}
           {result.comparison?.summary && (
             <div className="saas-card rounded-2xl p-5 space-y-2 border-l-4 border-l-blue-600">
               <h4 className="font-display font-bold text-xs text-blue-800 uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-amber-500" />
-                AI Comparison Summary
+                Text comparison
               </h4>
-              <p className="text-xs text-slate-700 leading-relaxed">{result.comparison.summary}</p>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                {result.comparison.summary}
+              </p>
             </div>
           )}
 
@@ -304,12 +331,15 @@ export default function CompareResumes() {
                 <div className="flex items-center gap-1.5">
                   <TrendingUp className="w-4 h-4 text-emerald-600" />
                   <h4 className="font-display font-bold text-xs uppercase tracking-wider text-emerald-800">
-                    Improvements in V2 ({result.comparison.improvements.length})
+                    Added lines ({result.comparison.improvements.length})
                   </h4>
                 </div>
                 <ul className="space-y-1.5 text-xs text-slate-700">
                   {result.comparison.improvements.map((item, i) => (
-                    <li key={i} className="flex items-start gap-2 p-2 rounded-lg bg-emerald-50/50 border border-emerald-100">
+                    <li
+                      key={i}
+                      className="flex items-start gap-2 p-2 rounded-lg bg-emerald-50/50 border border-emerald-100"
+                    >
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                       <span>{item}</span>
                     </li>
@@ -323,12 +353,15 @@ export default function CompareResumes() {
                 <div className="flex items-center gap-1.5">
                   <TrendingDown className="w-4 h-4 text-rose-600" />
                   <h4 className="font-display font-bold text-xs uppercase tracking-wider text-rose-800">
-                    Regressions in V2 ({result.comparison.regressions.length})
+                    Removed lines ({result.comparison.regressions.length})
                   </h4>
                 </div>
                 <ul className="space-y-1.5 text-xs text-slate-700">
                   {result.comparison.regressions.map((item, i) => (
-                    <li key={i} className="flex items-start gap-2 p-2 rounded-lg bg-rose-50/50 border border-rose-100">
+                    <li
+                      key={i}
+                      className="flex items-start gap-2 p-2 rounded-lg bg-rose-50/50 border border-rose-100"
+                    >
                       <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                       <span>{item}</span>
                     </li>

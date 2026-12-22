@@ -1,143 +1,84 @@
-function getBaseUrl() {
-  const envUrl = import.meta.env?.VITE_API_URL?.trim();
-
-  // If not configured or default placeholder, fallback to relative /api
-  if (!envUrl || envUrl.includes("your-backend-url.onrender.com")) {
-    return "/api";
-  }
-
-  // Remove trailing slashes
-  let cleanUrl = envUrl.replace(/\/+$/, "");
-
-  // Auto-append /api if missing
-  if (!cleanUrl.endsWith("/api")) {
-    cleanUrl = `${cleanUrl}/api`;
-  }
-
-  return cleanUrl;
-}
-
-export const BASE_URL = getBaseUrl();
-
-/**
- * Helper to execute fetch with network error and cold-start detection
- */
-async function safeFetch(endpoint, options = {}, timeoutMs = 100_000) {
-  const url = `${BASE_URL}${endpoint}`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-
+const base = (import.meta.env.VITE_API_URL?.trim() || "/api").replace(
+  /\/+$/,
+  "",
+);
+export const BASE_URL = base.endsWith("/api") ? base : base + "/api";
+let token = "";
+async function request(path, body, method = body ? "POST" : "GET") {
+  const headers = token ? { Authorization: "Bearer " + token } : {};
+  const active = token;
   try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
-    const data = res.status === 204 ? null : await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-      throw new Error(data?.error || `Server responded with status ${res.status}`);
+    const res = await fetch(BASE_URL + path, {
+      method,
+      body,
+      headers,
+      signal: AbortSignal.timeout(100000),
+    });
+    if (res.status === 204) return null;
+    const data = await res.json().catch(() => null);
+    if (res.status === 401 && active && active === token) {
+      token = "";
+      window.dispatchEvent(new Event("signed-out"));
     }
-    return data;
-  } catch (err) {
-    if (err.name === "AbortError") {
-      throw new Error("The analysis took too long. Please try a shorter resume or job description.");
-    }
-    if (err.name === "TypeError" && err.message.toLowerCase().includes("fetch")) {
-      throw new Error(
-        "Unable to connect to the backend server. If using Render free tier, the backend may take ~50s to wake up from cold sleep. Please wait a few seconds and try again."
+    if (!res.ok || !data)
+      throw Error(
+        data?.error ||
+          "Server response unavailable. Check your connection or upload size.",
       );
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeout);
+    return data;
+  } catch (e) {
+    if (e.name === "TimeoutError")
+      throw Error("Request timed out. Try a shorter resume.");
+    if (e instanceof TypeError)
+      throw Error("Could not reach the server. Please try again.");
+    throw e;
   }
 }
-
-/**
- * Upload resume file to extract text and details (including base64 for multimodal PDF analysis)
- */
-export async function extractText(file) {
-  const formData = new FormData();
-  formData.append("resume", file);
-
-  return safeFetch("/extract-text", {
-    method: "POST",
-    body: formData,
+export async function signIn(register, name, password) {
+  const body = new Blob([JSON.stringify({ name, password })], {
+    type: "application/json",
   });
+  const data = await request(register ? "/auth/register" : "/auth/login", body);
+  token = data.token;
+  return data.name;
 }
-
-/**
- * Submit resume text & job description(s) for analysis
- */
-export async function analyzeResume({
-  resumeText,
-  resumeFileName,
-  jobDescription,
-  jobDescriptions,
-  fileBase64,
-  mimeType,
-}) {
-  return safeFetch("/analyze", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      resumeText,
-      resumeFileName,
-      jobDescription,
-      jobDescriptions,
-      fileBase64,
-      mimeType,
+export async function signOut() {
+  try {
+    await request("/auth/logout", undefined, "POST");
+  } finally {
+    token = "";
+    window.dispatchEvent(new Event("signed-out"));
+  }
+}
+function form(files, fields = {}) {
+  const body = new FormData();
+  for (const file of files) {
+    if (file.size > 5242880) throw Error("Each file must be 5 MB or smaller.");
+    body.append("resume", file);
+  }
+  for (const [key, value] of Object.entries(fields)) body.append(key, value);
+  return body;
+}
+export const extractText = (file) => request("/extract-text", form([file]));
+export const analyzeResume = ({ file, resumeText, jobs, save }) =>
+  request(
+    "/analyze",
+    form(file ? [file] : [], {
+      resumeText: file ? "" : resumeText,
+      jobs: JSON.stringify(jobs),
+      save,
     }),
-  });
-}
-
-/**
- * Submit two resume versions for side-by-side comparison
- */
-export async function compareResumes({ resume1, resume2, jobDescription }) {
-  return safeFetch("/compare", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      resume1,
-      resume2,
-      jobDescription,
+  );
+export const compareResumes = ({ file1, file2, jobDescription }) =>
+  request(
+    "/compare",
+    form([file1, file2], {
+      jobs: JSON.stringify(jobDescription.trim() ? [jobDescription] : []),
     }),
-  });
-}
-
-/**
- * Fetch 20 most recent analysis history records
- */
-export async function getHistory() {
-  const data = await safeFetch("/history");
-  return Array.isArray(data) ? data : [];
-}
-
-/**
- * Fetch single full analysis document by ID
- */
-export async function getAnalysisById(id) {
-  return safeFetch(`/history/${id}`);
-}
-
-/**
- * Delete a single analysis history record by ID
- */
-export async function deleteAnalysis(id) {
-  return safeFetch(`/history/${id}`, {
-    method: "DELETE",
-  });
-}
-
-/**
- * Clear all analysis history records
- */
-export async function clearAllHistory() {
-  return safeFetch("/history", {
-    method: "DELETE",
-  });
-}
-
-
+  );
+export const getHistory = (before) =>
+  request("/history" + (before ? "?before=" + encodeURIComponent(before) : ""));
+export const getAnalysisById = (id) => request("/history/" + id);
+export const deleteAnalysis = (id) =>
+  request("/history/" + id, undefined, "DELETE");
+export const clearAllHistory = () => request("/history", undefined, "DELETE");
