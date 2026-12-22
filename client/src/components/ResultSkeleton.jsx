@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { Loader2, Sparkles, CheckCircle2, ShieldCheck, Target, FileText } from "lucide-react";
 
 const STAGES = [
-  { icon: FileText, label: "Extracting text & visual layout embeddings" },
+  { icon: FileText, label: "Reading resume text" },
   { icon: ShieldCheck, label: "Conducting ATS structural & format audit" },
-  { icon: Target, label: "Evaluating semantic skill match against job criteria" },
-  { icon: Sparkles, label: "Generating quantified bullet point improvements" },
+  { icon: Target, label: "Checking job keywords" },
+  { icon: Sparkles, label: "Checking bullet wording" },
 ];
 
 export default function ResultSkeleton() {
@@ -29,10 +29,10 @@ export default function ResultSkeleton() {
             </div>
             <div>
               <h4 className="text-sm font-bold text-slate-900 font-display">
-                Analyzing Resume with Gemini AI
+                Reviewing your resume
               </h4>
               <p className="text-xs text-slate-500">
-                Running multi-pass structural, semantic, and readability audits
+                Checking structure, keywords and readability
               </p>
             </div>
           </div>

@@ -9,43 +9,21 @@ import { jsPDF } from "../client/node_modules/jspdf/dist/jspdf.node.min.js";
 import JSZip from "jszip";
 process.env.NODE_ENV = "test";
 process.env.ACCOUNTS_ENABLED = "true";
-process.env.GEMINI_API_KEY = "test";
-process.env.GEMINI_MODEL = "test";
 const { default: app } = await import("./index.js");
 let db,
   a,
   b,
-  invalid = false;
+  externalCalls = 0;
 app.set("trust proxy", "loopback");
 const api = request(app);
-const feedback = {
-  transcript: "Skills\nReact",
-  strengths: [],
-  atsWarnings: [],
-  formattingIssues: [],
-  bulletImprovements: [
-    {
-      original: "Built tools",
-      suggested: "Built tools for 500 users",
-      reason: "impact",
-    },
-  ],
-  jobMatches: [],
-};
 const nativeFetch = global.fetch;
 before(async () => {
   db = await MongoMemoryServer.create();
   process.env.MONGODB_URI = db.getUri();
-  global.fetch = async () =>
-    Response.json({
-      candidates: [
-        {
-          content: {
-            parts: [{ text: invalid ? "bad" : JSON.stringify(feedback) }],
-          },
-        },
-      ],
-    });
+  global.fetch = async () => {
+    externalCalls++;
+    throw Error("unexpected outbound request");
+  };
   async function register(name) {
     const r = await api
       .post("/api/auth/register")
@@ -60,6 +38,7 @@ after(async () => {
   global.fetch = nativeFetch;
   await disconnectDB();
   await db?.stop();
+  assert.equal(externalCalls, 0);
 });
 const post = (name = "analyze") =>
   api.post("/api/" + name).set("Authorization", a);
@@ -94,27 +73,14 @@ test("invalid or oversized inputs", async () => {
   await post().attach("resume", Buffer.from("bad"), "wrong.pdf").expect(400);
   await post().attach("resume", Buffer.alloc(5242881), "huge.pdf").expect(413);
 });
-test("provider schema failures are sanitized", async () => {
-  invalid = true;
-  try {
-    await post().send({ resumeText: "Text" }).expect(502);
-  } finally {
-    invalid = false;
-  }
-});
 function pdf(text) {
   const d = new jsPDF();
   if (text) d.text(text, 10, 20);
   return Buffer.from(d.output("arraybuffer"));
 }
-test("scanned PDF can save without raw text", async () => {
-  const r = await post()
-    .field("save", "true")
-    .attach("resume", pdf(""), "scan.pdf")
-    .expect(200);
-  assert.equal(r.body.transcribed, true);
-  assert.equal(r.body.detected.Skills, true);
-  assert.equal(r.body.text, undefined);
+test("image-only files request readable text", async () => {
+  await post().attach("resume", pdf(""), "scan.pdf").expect(422);
+  await post("extract-text").attach("resume", pdf(""), "scan.pdf").expect(422);
 });
 test("two 5 MB PDFs and actual line changes", async () => {
   function padded(text) {
@@ -167,6 +133,7 @@ test("scoring benchmarks", () => {
   );
 });
 test("history cursor and expiration", async () => {
+  await post().send({ resumeText: "Skills", save: "true" }).expect(200);
   const user = await Analysis.findOne();
   const row = {
     owner: user.owner,
@@ -196,30 +163,22 @@ test("logout revokes session", async () => {
   await history(b).expect(401);
 });
 
-test("role feedback is grounded in the submitted text", async () => {
+test("role keyword coverage and fact-preserving suggestions", async () => {
   const { coach } = await import("./coach.js");
-  const m = {
-    title: "Engineer",
-    hardSkillsScore: 80,
-    softSkillsScore: 60,
-    experienceScore: 70,
-    matchedSkills: ["React", "Java", "AWS", "Developer"],
-    missingSkills: ["SQL"],
-  };
-  feedback.jobMatches = [m, m, m];
-  try {
-    const result = await coach(
-      { text: "React JavaScript", name: "text" },
-      Array(3).fill("React Java SQL Developer"),
-      AbortSignal.timeout(1000),
-    );
-    assert.equal(result.jobMatches.length, 3);
-    assert.equal(result.jobMatch.matchScore, 73);
-    assert.deepEqual(result.jobMatch.matchedSkills, ["React"]);
-    assert.deepEqual(result.jobMatch.missingSkills, ["Java", "SQL"]);
-  } finally {
-    feedback.jobMatches = [];
-  }
+  const result = coach(
+    { name: "text", text: "React JavaScript\nI built a dashboard for 4 teams" },
+    ["React Java SQL", "JavaScript", "React SQL"],
+  );
+  assert.deepEqual(
+    result.jobMatches.map((j) => j.matchScore),
+    [33, 100, 50],
+  );
+  assert.deepEqual(result.jobMatch.matchedSkills, ["react"]);
+  assert.deepEqual(result.jobMatch.missingSkills, ["java", "sql"]);
+  assert.equal(
+    result.bulletImprovements[0].suggested,
+    "Built a dashboard for 4 teams",
+  );
 });
 test("shared quota charges comparison units", async () => {
   const { quota } = await import("./security.js");
@@ -227,145 +186,27 @@ test("shared quota charges comparison units", async () => {
   await assert.rejects(quota("test", 2), (e) => e.publicStatus === 429);
 });
 
-test("optional model defaults, but absent API key fails readiness", async () => {
-  const env = { ...process.env };
-  try {
-    delete process.env.GEMINI_MODEL;
-    await api.get("/api/health").expect(200);
-    delete process.env.GEMINI_API_KEY;
-    await api.get("/api/health").expect(503);
-  } finally {
-    process.env.GEMINI_MODEL = env.GEMINI_MODEL;
-    process.env.GEMINI_API_KEY = env.GEMINI_API_KEY;
-  }
+test("readiness uses built-in rules", async () => {
+  const r = await api.get("/api/health").expect(200);
+  assert.equal(r.body.mode, "rules");
 });
-
-test("studio validates context, excludes invented numbers and leaves history untouched", async () => {
-  const draft = {
-    summary: "Developer",
-    skills: "React",
-    projects: "Made a dashboard",
-    education: "",
-    experience: "",
-  };
-  const body = { draft, action: "improve", role: "" };
-  const count = await Analysis.countDocuments();
+test("studio requires context", async () => {
   await api.post("/api/studio").send({}).expect(400);
-  await post("studio")
-    .send({ ...body, action: "letter" })
-    .expect(400);
-  await post("studio")
-    .send({ ...body, action: "review" })
-    .expect(400);
-  const prior = global.fetch;
-  let attempts = 0;
-  try {
-    global.fetch = async () =>
-      ++attempts === 1
-        ? new Response("", { status: 503 })
-        : Response.json({
-            candidates: [
-              {
-                content: {
-                  parts: [
-                    {
-                      text: JSON.stringify({
-                        changes: [
-                          {
-                            section: "projects",
-                            suggested: "Built a dashboard for 100 users",
-                            reason: "impact",
-                          },
-                          {
-                            section: "summary",
-                            suggested: "React developer",
-                            reason: "detail",
-                          },
-                        ],
-                      }),
-                    },
-                  ],
-                },
-              },
-            ],
-          });
-    const r = await api.post("/api/studio").send(body).expect(200);
-    assert.equal(attempts, 2);
-    assert.deepEqual(
-      r.body.changes.map((x) => x.section),
-      ["summary"],
-    );
-    assert.equal(await Analysis.countDocuments(), count);
-  } finally {
-    global.fetch = prior;
-  }
+  for (const action of ["letter", "review"])
+    await post("studio")
+      .send({
+        action,
+        role: "",
+        draft: {
+          summary: "Student",
+          skills: "",
+          experience: "",
+          projects: "",
+          education: "",
+        },
+      })
+      .expect(400);
 });
-
-test("practice templates are identified when Gemini is unavailable", async () => {
-  const draft = {
-    summary: "Junior developer",
-    skills: "React",
-    experience: "",
-    projects: "Portfolio",
-    education: "",
-  };
-  invalid = true;
-  try {
-    for (const action of ["questions", "review", "roadmap"]) {
-      const resp = await post("studio")
-        .send({
-          action,
-          draft,
-          role: "React TypeScript",
-          answer: "I built a portfolio.",
-          question: "What did you build?",
-        })
-        .expect(200);
-      assert.equal(resp.body.fallback, true);
-      if (action === "roadmap")
-        assert.match(resp.body.weeks[0].evidence, /typescript/);
-    }
-  } finally {
-    invalid = false;
-  }
-});
-
-test("structured roadmap evidence survives validation", async () => {
-  const draft = {
-    summary: "Student",
-    education: "",
-    skills: "JavaScript",
-    experience: "",
-    projects: "",
-  };
-  const week = {
-    skill: "TypeScript",
-    evidence: { role_requirement: "Typed code", resume_shows: "JavaScript" },
-    practice: "Convert an app",
-    milestone: "Run the compiler",
-  };
-  const previous = global.fetch;
-  try {
-    global.fetch = async () =>
-      Response.json({
-        candidates: [
-          {
-            content: {
-              parts: [{ text: JSON.stringify({ weeks: Array(4).fill(week) }) }],
-            },
-          },
-        ],
-      });
-    const r = await post("studio")
-      .send({ draft, action: "roadmap", role: "TypeScript developer" })
-      .expect(200);
-    assert.equal(r.body.weeks[0].evidence, "Typed code — JavaScript");
-    assert.equal(r.body.fallback, undefined);
-  } finally {
-    global.fetch = previous;
-  }
-});
-
 test("production preflight allows CareerLens and rejects unrelated origins", async () => {
   const origin = "https://ai-resume-analyzer-delta-six.vercel.app";
   const preflight = (site) =>
@@ -401,40 +242,44 @@ test("guests can analyze without saving or accessing any history", async () => {
   assert.equal(await Analysis.countDocuments(), count);
 });
 
-test("provider quota errors return labeled templates and preserve source facts", async () => {
-  const previous = global.fetch;
-  try {
-    global.fetch = async () => new Response("", { status: 429 });
-    const draft = {
-      skills: "React, React, CSS",
-      experience: "",
-      summary: "Student",
-      projects: "Built an app",
-      education: "",
-    };
-    for (const action of [
-      "build",
-      "improve",
-      "letter",
-      "questions",
-      "roadmap",
-    ]) {
-      const r = await api
-        .post("/api/studio")
-        .set("X-Forwarded-For", "192.0.2.52")
-        .send({
-          action,
-          draft,
-          role: "Frontend developer",
-          notes: "Student. Built an app. Skills React, CSS.",
-        })
-        .expect(200);
-      assert.equal(r.body.fallback, true);
-      if (action === "build") assert.equal(r.body.projects, "Built an app.");
-      if (action === "improve")
-        assert.ok(r.body.changes.some((c) => c.suggested === "React · CSS"));
-    }
-  } finally {
-    global.fetch = previous;
+test("all studio actions run without external calls or saving history", async () => {
+  const count = await Analysis.countDocuments();
+  const draft = {
+    skills: "React, React, CSS",
+    experience: "",
+    summary: "Student",
+    projects: "Built an app",
+    education: "",
+  };
+  for (const action of [
+    "build",
+    "improve",
+    "letter",
+    "questions",
+    "review",
+    "roadmap",
+  ]) {
+    const r = await api
+      .post("/api/studio")
+      .set("X-Forwarded-For", "192.0.2.52")
+      .send({
+        action,
+        draft,
+        role: "Frontend developer",
+        question: "What changed?",
+        answer: "I helped 2 teams.",
+        notes: "Student. Built an app. Skills React, CSS.",
+      })
+      .expect(200);
+    assert.equal(r.body.mode, "rules");
+    if (action === "questions") assert.equal(r.body.questions.length, 3);
+    if (action === "letter") assert.match(r.body.letter, /Frontend developer/);
+    if (action === "roadmap") assert.equal(r.body.weeks.length, 4);
+    if (action === "review") assert.match(r.body.strength, /number/);
+    if (action === "build") assert.equal(r.body.projects, "Built an app.");
+    if (action === "improve")
+      assert.ok(r.body.changes.some((c) => c.suggested === "React · CSS"));
   }
+  assert.equal(await Analysis.countDocuments(), count);
+  assert.equal(externalCalls, 0);
 });

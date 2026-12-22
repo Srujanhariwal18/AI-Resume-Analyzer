@@ -30,7 +30,7 @@ export function generatePdfReport(result) {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text("AI Resume Audit Report", margin, 14);
+  doc.text("CareerLens Resume Report", margin, 14);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -74,7 +74,7 @@ export function generatePdfReport(result) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.setTextColor(51, 65, 85);
-    doc.text("JOB MATCH SCORE", margin + 80, y + 9);
+    doc.text("KEYWORD COVERAGE", margin + 80, y + 9);
 
     doc.setFontSize(16);
     const mScore = result.jobMatch.matchScore;
@@ -123,7 +123,7 @@ export function generatePdfReport(result) {
   renderSection("Resume Strengths", result.strengths, [16, 185, 129]);
   renderSection("ATS Structural Warnings", result.atsWarnings, [239, 68, 68]);
   renderSection(
-    "Formatting & Visual Layout Issues",
+    "Text Formatting Issues",
     result.formattingIssues,
     [245, 158, 11],
   );
@@ -147,7 +147,7 @@ export function generatePdfReport(result) {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.5);
         doc.setTextColor(16, 185, 129);
-        doc.text("Matched Skills:", margin, y);
+        doc.text("Matched terms:", margin, y);
         y += 4.5;
 
         doc.setFont("helvetica", "normal");
@@ -165,7 +165,7 @@ export function generatePdfReport(result) {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.5);
         doc.setTextColor(239, 68, 68);
-        doc.text("Missing / Recommended Skills:", margin, y);
+        doc.text("Missing terms:", margin, y);
         y += 4.5;
 
         doc.setFont("helvetica", "normal");
@@ -187,7 +187,7 @@ export function generatePdfReport(result) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
     doc.setTextColor(79, 70, 229);
-    doc.text("Bullet Point Rewrites & Quantifications", margin, y);
+    doc.text("Bullet Suggestions", margin, y);
     y += 4;
     doc.setDrawColor(226, 232, 240);
     doc.line(margin, y, margin + contentWidth, y);
@@ -246,7 +246,7 @@ export function generatePdfReport(result) {
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `Page ${i} of ${totalPages} • AI Resume Analyzer`,
+      `Page ${i} of ${totalPages} • CareerLens`,
       margin,
       pageHeight - 8,
     );

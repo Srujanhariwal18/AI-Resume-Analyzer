@@ -28,9 +28,13 @@ it("builds and edits a resume, applies a change and restores the previous draft"
     education: "",
     projects: "",
   };
-  studioRequest.mockResolvedValueOnce(draft);
+  studioRequest.mockResolvedValueOnce({
+    ...draft,
+    mode: "rules",
+    fallback: true,
+  });
   enter("Resume notes", "React developer. Built UI.");
-  click("Build with AI");
+  click("Build draft");
   const preview = within(screen.getByLabelText("Live preview"));
   await preview.findByText("Developer");
   enter("Profile", "Junior developer");
@@ -45,6 +49,10 @@ it("builds and edits a resume, applies a change and restores the previous draft"
     ],
   });
   click("Suggest edits");
+  expect(studioRequest.mock.calls[1][0].draft).toEqual({
+    ...draft,
+    summary: "Junior developer",
+  });
   await screen.findByText("Apply edit");
   click("Apply edit");
   expect(preview.getByText("Created user interfaces")).toBeTruthy();

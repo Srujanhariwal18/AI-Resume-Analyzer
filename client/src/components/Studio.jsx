@@ -107,25 +107,23 @@ export default function Studio({
           ? { question: out.questions[index], answer: out.answers[index] }
           : {}),
       });
-      const { fallback, ...content } = response;
-      const data = action === "build" ? content : response;
+      const data = response;
       if (action === "build") {
-        replace(data);
-        patch({ templateDraft: !!fallback });
-        if (!fallback) setNotes("");
+        replace(
+          Object.fromEntries(
+            Object.keys(labels).map((k) => [k, data[k] || ""]),
+          ),
+        );
       }
-      if (action === "improve")
-        patch({ changes: data.changes, templateEdits: !!fallback });
+      if (action === "improve") patch({ changes: data.changes });
       if (action === "letter")
         patch({
-          templateLetter: !!fallback,
           letter: data.letter + (name.trim() ? "\n" + name.trim() : ""),
         });
       if (action === "questions") {
         setIndex(0);
         patch({
           questions: data.questions,
-          templateQuestions: !!data.fallback,
           answers: [],
           reviews: [],
         });
@@ -135,8 +133,7 @@ export default function Studio({
         reviews[index] = data;
         patch({ reviews });
       }
-      if (action === "roadmap")
-        patch({ weeks: data.weeks, templatePlan: !!data.fallback, done: [] });
+      if (action === "roadmap") patch({ weeks: data.weeks, done: [] });
     } catch (e) {
       setError({ tab, message: e.message });
     } finally {
@@ -148,8 +145,6 @@ export default function Studio({
     replace({ ...draft, [change.section]: change.suggested });
     patch({
       changes: remaining,
-      templateEdits: out.templateEdits,
-      templateDraft: out.templateDraft,
     });
   }
   const button = (action, label, disabled = false) => (
@@ -192,9 +187,8 @@ export default function Studio({
           ))}
         </div>
         <p className="note">
-          Drafts stay in this tab until refresh. AI actions send draft sections,
-          target role and relevant notes or answers to Gemini. Verify suggested
-          facts before use.
+          Drafts stay in this tab until refresh. Our server uses templates and
+          text checks. Review the details before sharing.
         </p>
       </div>
       <fieldset disabled={!!pending} className="min-w-0">
@@ -220,30 +214,6 @@ export default function Studio({
             practice results.
           </p>
         </div>
-        {((tab === 2 && out.templateQuestions) ||
-          (tab === 3 && out.templatePlan)) && (
-          <p role="status">
-            Gemini was unavailable. This exercise uses a practice template based
-            on your inputs.
-          </p>
-        )}
-        {tab === 2 && feedback?.fallback && (
-          <p role="status">
-            Gemini was unavailable. This feedback uses simple text checks only.
-          </p>
-        )}
-        {((tab === 0 && (out.templateDraft || out.templateEdits)) ||
-          (tab === 1 && out.templateLetter)) && (
-          <p role="status" className="screen template-note">
-            Gemini was unavailable. Review this rule-based{" "}
-            {tab === 1
-              ? "letter template"
-              : out.templateEdits
-                ? "formatting advice"
-                : "draft from your notes"}{" "}
-            before using it.
-          </p>
-        )}
         {error?.tab === tab && (
           <p role="alert" className="screen my-3 text-red-700">
             {error.message}
@@ -287,7 +257,7 @@ export default function Studio({
                 )}
                 {button(
                   "build",
-                  hasDraft ? "Rebuild draft" : "Build with AI",
+                  hasDraft ? "Rebuild draft" : "Build draft",
                   !notes.trim(),
                 )}
               </div>

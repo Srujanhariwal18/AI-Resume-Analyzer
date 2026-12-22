@@ -184,8 +184,7 @@ export default function CompareResumes() {
             Resume Version Comparison
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Both files are processed on our server. Resume text, PDFs and job
-            details go to Google Gemini. Comparisons are not saved.
+            Our server compares the text in both files. Comparisons are not saved.
           </p>
         </div>
 
@@ -224,7 +223,7 @@ export default function CompareResumes() {
             rows={3}
             value={jobDescription}
             onChange={(e) => setJobDescription(e.target.value)}
-            placeholder="Paste target job description to include skill match diff comparison…"
+            placeholder="Paste target job description to compare keyword coverage…"
             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
@@ -309,7 +308,7 @@ export default function CompareResumes() {
 
           {result.analysis1.jobMatch && (
             <p>
-              Role match estimate: {result.analysis1.jobMatch.matchScore}% →{" "}
+              Keyword coverage: {result.analysis1.jobMatch.matchScore}% →{" "}
               {result.analysis2.jobMatch.matchScore}%
             </p>
           )}

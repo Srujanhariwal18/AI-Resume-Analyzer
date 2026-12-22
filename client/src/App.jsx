@@ -210,7 +210,7 @@ export default function App() {
               <div className="banner">
                 <div>
                   <div className="kicker">
-                    <Sparkles size={15} /> AI resume review
+                    <Sparkles size={15} /> Resume review
                   </div>
                   <h1>Make every line count.</h1>
                   <p>
@@ -315,7 +315,7 @@ export default function App() {
                         <details>
                           <summary>View extracted text</summary>
                           <p className="max-h-40 overflow-auto whitespace-pre-wrap">
-                            {source || "Gemini will attempt to read the scan."}
+                            {source}
                           </p>
                         </details>
                         <button onClick={() => select(null)}>Remove</button>
@@ -368,8 +368,7 @@ export default function App() {
                 <div className="bar submit">
                   <p>
                     <LockKeyhole size={16} />
-                    Resume text, PDFs and job details go to Gemini. Guest
-                    reports aren’t saved.
+                    Our server checks your text. Guest reports aren’t saved.
                   </p>
                   <button
                     id="start-analysis-btn"
@@ -409,7 +408,7 @@ export default function App() {
 
                     <div className="flex items-center gap-3 self-end sm:self-auto">
                       <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-display">
-                        AI-assisted feedback
+                        Rule-based feedback
                       </span>
                       <button
                         onClick={handleDownloadReport}
@@ -430,7 +429,7 @@ export default function App() {
                     />
                     {result.jobMatch && (
                       <ScoreCard
-                        label="Role match estimate"
+                        label="First role keyword coverage"
                         score={result.jobMatch.matchScore}
                       />
                     )}
@@ -440,23 +439,6 @@ export default function App() {
                   {result.jobMatch &&
                     (!result.jobMatches || result.jobMatches.length <= 1) && (
                       <div className="space-y-4">
-                        <div className="grid grid-cols-3 gap-3">
-                          <ScoreCard
-                            label="Hard Skills"
-                            score={result.jobMatch.hardSkillsScore}
-                            compact
-                          />
-                          <ScoreCard
-                            label="Soft Skills"
-                            score={result.jobMatch.softSkillsScore}
-                            compact
-                          />
-                          <ScoreCard
-                            label="Experience"
-                            score={result.jobMatch.experienceScore}
-                            compact
-                          />
-                        </div>
                         <SkillChips
                           matchedSkills={result.jobMatch.matchedSkills}
                           missingSkills={result.jobMatch.missingSkills}

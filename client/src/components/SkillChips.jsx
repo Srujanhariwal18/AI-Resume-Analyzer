@@ -19,11 +19,11 @@ export default function SkillChips({ matchedSkills = [], missingSkills = [], mat
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-blue-600" />
             <h3 className="font-display text-sm font-bold text-slate-900 uppercase tracking-wider">
-              Semantic Skill Match
+              Job keywords
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Key skill competencies compared against job requirements
+            Terms from the job description compared with your text
           </p>
         </div>
 
@@ -48,7 +48,7 @@ export default function SkillChips({ matchedSkills = [], missingSkills = [], mat
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <h4 className="font-display text-xs font-bold uppercase tracking-wider text-emerald-700">
-                Matched Skills ({matchedList.length})
+                Matched terms ({matchedList.length})
               </h4>
             </div>
             <span className="text-[10px] text-slate-400 font-medium">Found in your resume</span>
@@ -74,18 +74,18 @@ export default function SkillChips({ matchedSkills = [], missingSkills = [], mat
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-rose-500" />
               <h4 className="font-display text-xs font-bold uppercase tracking-wider text-rose-700">
-                Missing Key Skills ({missingList.length})
+                Missing terms ({missingList.length})
               </h4>
             </div>
             <span className="text-[10px] text-rose-600 font-medium flex items-center gap-1">
-              <AlertCircle className="w-3 h-3" /> Recommended to add
+              <AlertCircle className="w-3 h-3" /> Check relevance
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {missingList.map((skill, idx) => (
               <span
                 key={idx}
-                title="Add this skill to your resume experience or skills section"
+                title="Only include terms that reflect your experience"
                 className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-rose-50 border border-rose-200 text-rose-800 shadow-sm"
               >
                 <X className="w-3.5 h-3.5 text-rose-500" />

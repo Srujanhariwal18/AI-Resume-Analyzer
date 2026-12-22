@@ -31,10 +31,10 @@ export default function BulletRewrites({ improvements = [], bulletImprovements =
           </div>
           <div>
             <h3 className="font-display text-base font-bold text-slate-900">
-              Quantified Bullet Improvements
+              Bullet suggestions
             </h3>
             <p className="text-xs text-slate-500">
-              Optimized rewrites using strong action verbs and quantified impact metrics
+              Start with the action you took and keep the facts accurate.
             </p>
           </div>
         </div>

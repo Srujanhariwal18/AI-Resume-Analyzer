@@ -1,6 +1,6 @@
 import { score } from "./scoring.js";
 
-// Keep practice available when the model times out. These are templates, never AI evaluations.
+// Generate practice questions and a plan from the supplied draft.
 export function practice(action, { draft, role, answer }) {
   const text = Object.values(draft).join("\n");
   const example = (

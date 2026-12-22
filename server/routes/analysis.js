@@ -1,5 +1,5 @@
 import { assist, studioInput } from "../studio.js";
-import { modelName } from "../model.js";
+import { scoringVersion } from "../model.js";
 import { Router } from "express";
 import multer from "multer";
 import { createHash } from "node:crypto";
@@ -58,26 +58,20 @@ async function spend(req, cost) {
 }
 const fingerprint = (doc, jobs) =>
   createHash("sha256")
-    .update(JSON.stringify(["v1", modelName(), doc.name, doc.text, jobs]))
-    .update(doc.pdf || "")
+    .update(JSON.stringify(["v1", scoringVersion, doc.name, doc.text, jobs]))
     .digest("hex");
 const reportFor = (row) => ({
   ...row.report,
   _id: row.id,
   createdAt: row.createdAt,
 });
-function deadline(res) {
-  const client = new AbortController();
-  res.once("close", () => client.abort());
-  return AbortSignal.any([client.signal, AbortSignal.timeout(75000)]);
-}
 router.post(
   "/studio",
   limit(10),
   route(async (req, res) => {
     const input = studioInput.parse(req.body);
     await spend(req, 1);
-    res.json(await assist(input, deadline(res)));
+    res.json(assist(input));
   }),
 );
 router.post(
@@ -99,7 +93,7 @@ router.post(
       if (cached) return res.json({ ...reportFor(cached), cached: true });
     }
     await spend(req, 1);
-    const { text, ...report } = await coach(doc, jobs, deadline(res));
+    const { text, ...report } = coach(doc, jobs);
     if (save === "false") return res.json(report);
     const saved = await Analysis.create({
       owner: req.owner,
@@ -126,10 +120,7 @@ router.post(
       throw fail(400, "Submit two files and at most one role.");
     const docs = await Promise.all(req.files.map(extract));
     await spend(req, 2);
-    const signal = deadline(res);
-    const [first, second] = await Promise.all(
-      docs.map((doc) => coach(doc, jobs, signal)),
-    );
+    const [first, second] = docs.map((doc) => coach(doc, jobs));
     const comparison = compare(first, second);
     const { text: t1, ...analysis1 } = first,
       { text: t2, ...analysis2 } = second;

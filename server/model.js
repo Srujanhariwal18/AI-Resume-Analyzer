@@ -1,1 +1,2 @@
-export const modelName = () => process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
+// Version saved reports independently of any external services.
+export const scoringVersion = "text-rules-v1";

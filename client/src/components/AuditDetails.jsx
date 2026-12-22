@@ -11,16 +11,9 @@ export default function AuditDetails({ result }) {
         </div>
       ))}
       <p>
-        CareerLens uses text heuristics. Employers may evaluate resumes
-        differently. Role estimates use 50% hard skills, 20% soft skills and 30%
-        experience, assessed by Gemini.
-      </p>
-      <p>
-        {result.visual
-          ? "PDF supplied for layout review."
-          : "Text only. Visual layout was not assessed."}{" "}
-        {result.transcribed &&
-          "Gemini transcribed this scan. Check the results carefully."}
+        CareerLens checks extracted text only. Keyword coverage is the
+        percentage of distinct job terms found in your resume. It does not
+        predict hiring decisions.
       </p>
       <p>
         Detected fields:{" "}
@@ -35,8 +28,8 @@ export default function AuditDetails({ result }) {
         </details>
       )}
       <p>
-        Verify all AI suggestions and replace placeholders only with facts you
-        can support.
+        Verify all suggestions and replace placeholders only with facts you can
+        support.
       </p>
       {result.cached && <p>Reused your saved report for identical inputs.</p>}
     </section>

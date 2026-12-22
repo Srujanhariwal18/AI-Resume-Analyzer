@@ -38,13 +38,15 @@ export async function extract(file) {
         if (err) invalid();
       });
     });
-    if (!pdf && !text)
-      throw fail(422, "No text in this DOCX. Upload a PDF or paste the text.");
+    if (!text.trim())
+      throw fail(
+        422,
+        "No readable text found. Paste your resume or upload a text-based PDF or DOCX.",
+      );
     if (text.length > 60000)
       throw fail(413, "Resume exceeds 60,000 characters.");
     return {
       text,
-      pdf: pdf ? file.buffer : null,
       name: file.originalname.slice(0, 160),
     };
   } finally {

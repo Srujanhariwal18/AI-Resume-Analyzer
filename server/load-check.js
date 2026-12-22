@@ -4,33 +4,11 @@ import { disconnectDB } from "./db.js";
 import assert from "node:assert/strict";
 process.env.NODE_ENV = "test";
 process.env.ACCOUNTS_ENABLED = "true";
-process.env.GEMINI_API_KEY = "synthetic";
-process.env.GEMINI_MODEL = "synthetic";
 const db = await MongoMemoryServer.create();
 try {
   process.env.MONGODB_URI = db.getUri();
   const { default: app } = await import("./index.js");
   const api = request(app);
-  global.fetch = async () =>
-    Response.json({
-      candidates: [
-        {
-          content: {
-            parts: [
-              {
-                text: JSON.stringify({
-                  strengths: [],
-                  atsWarnings: [],
-                  formattingIssues: [],
-                  jobMatches: [],
-                  bulletImprovements: [],
-                }),
-              },
-            ],
-          },
-        },
-      ],
-    });
   const { body } = await api
     .post("/api/auth/register")
     .send({ name: "benchmark", password: "synthetic fixture" })
