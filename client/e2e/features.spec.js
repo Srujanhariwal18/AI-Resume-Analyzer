@@ -14,7 +14,7 @@ const input = (p, name) =>
 const saved = async (p) =>
   expect(button(p, "Storage settings. Saved on device")).toBeVisible();
 const errors = [];
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   errors.length = 0;
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -23,11 +23,16 @@ test.beforeEach(async ({ page }) => {
   page.on("request", (r) => {
     if (
       !["blob:", "data:"].includes(new URL(r.url()).protocol) &&
-      new URL(r.url()).origin !== new URL(page.url()).origin &&
+      new URL(r.url()).origin !== new URL(baseURL).origin &&
       r.resourceType() !== "document" &&
       !r.url().endsWith("/api/sync")
     )
-      errors.push("unexpected external " + r.resourceType());
+      errors.push(
+        "unexpected external " +
+          r.resourceType() +
+          " from " +
+          new URL(r.url()).origin,
+      );
   });
 });
 test.afterEach(() => {
