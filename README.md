@@ -1,88 +1,258 @@
+<div align="center">
+
 # CareerLens · Resume Analyzer
 
-CareerLens extracts PDF and DOCX text, checks resume structure, compares two versions, compares keywords across up to three job descriptions and exports PDF reports. Built-in rules and templates run on the application server. No external AI service or model key is required.
+**Privacy-first resume analysis, version comparison, job-description keyword matching, and career studio tools — powered entirely by deterministic server-side rules and templates.**
 
-## Career studio
+[![CI Verify](https://github.com/Srujanhariwal18/AI-Resume-Analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/Srujanhariwal18/AI-Resume-Analyzer/actions/workflows/ci.yml)
+![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-47A248?logo=mongodb&logoColor=white)
 
-Guest mode is enabled by default. Choose Resume builder, Cover letter, Mock interview or Skill roadmap from the navigation. Write sections manually, import parsed text from Overview, or generate a draft from notes. Switch between Classic, Modern and Minimal layouts. Review section suggestions before applying them. Undo restores the last edit. Print your resume or cover letter using the browser's Save as PDF option.
+[Live App](https://ai-resume-analyzer-delta-six.vercel.app) · [Features](#-features) · [Quick Start](#-local-setup) · [API Reference](#-api-reference) · [Deployment](#-deployment-checklist)
 
-Supply a target role for the editable cover letter and four-week skill plan. Practice three interview questions and request feedback on each answer. Practice uses templates and simple checks for length and numeric details. Changing the role or editing the draft clears dependent results. The editor keeps drafts in memory during navigation. Save a PDF before refreshing or signing out.
+</div>
 
-POST /api/studio accepts guest JSON with action, draft and role. Actions are build, improve, letter, questions, review and roadmap. Each action uses one daily request unit. Studio results are excluded from analysis history. Review generated text before use.
+---
 
-## Local setup
+## Overview
 
-Use Node.js 24, npm and MongoDB. From the repository root run
+**CareerLens** extracts text from PDF and DOCX resumes inside an isolated worker process, evaluates resume structure with a transparent scoring rubric, measures keyword coverage across up to three job descriptions, compares two resume versions line by line, and exports downloadable PDF reports.
 
+Everything runs on the application server using built-in rules and templates (`text-rules-v1`). **No external AI provider, API key, or outbound model call is required.**
+
+---
+
+## ✨ Features
+
+### Core Workspace Tools
+| Tool | Route | Capabilities |
+| :--- | :--- | :--- |
+| **Resume Analyzer** | `#analyzer` | Upload PDF/DOCX or paste plain text, inspect detected contact fields and sections, score structure, match keywords across up to 3 job descriptions, review bullet rewrite suggestions, and export a PDF report. |
+| **Resume Builder** | `#builder` | Edit Profile, Experience, Projects, Education, and Skills live; import parsed text from the Analyzer or generate structured drafts from notes; switch between **Classic**, **Modern**, and **Minimal** layouts; preview suggestions before applying; undo the last edit; print via the browser's **Save as PDF**. |
+| **Cover Letter** | `#letter` | Generate an editable, role-targeted cover letter draft from your current resume sections and export via print/PDF. |
+| **Mock Interview** | `#interview` | Practice 3 template-generated interview questions for your target role and receive structured feedback checking answer length and numeric details. |
+| **Skill Roadmap** | `#roadmap` | Generate a 4-week target-role learning plan with interactive progress tracking. |
+| **Compare Resumes** | `#compare` | Compare two uploaded PDF/DOCX versions side by side (with up to 1 optional target job) and view trimmed line additions and removals (up to 30 each). |
+
+> **Note:** Editing your resume draft or changing the target role clears dependent studio outputs to avoid stale results. Studio drafts are stored in browser memory during navigation — export or print to PDF before refreshing.
+
+### Security & Reliability Highlights
+- **Sandboxed document parsing**: Each PDF/DOCX extraction runs in a forked Node worker (`server/utils/parser.js`) with a 192 MB V8 heap cap, 12-second timeout, and a concurrency limit of 4 active parses.
+- **Upload & archive safety**: Enforces magic-byte validation, 5 MiB per-file limit, 20-page PDF cap, and DOCX zip-bomb protection (20 MiB uncompressed cap, max 500 entries, encrypted archives rejected).
+- **Privacy by default**: Guest mode is enabled out of the box; login UI, account routes, and history storage are disabled unless `ACCOUNTS_ENABLED=true`.
+- **Hardened HTTP & rate limiting**: Uses `helmet`, strict `CLIENT_URL` CORS allowlisting, request IDs (`X-Request-Id`), `Cache-Control: no-store`, Zod schema validation, per-process rate limits, and MongoDB-backed daily usage quotas.
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+  User["Browser Client (React 18 + Vite)"] -->|"/api/*"| API["Express 5 Server"]
+  API --> Worker["Isolated Parser Worker (PDF / DOCX)"]
+  API --> Engine["Rules & Template Engine (text-rules-v1)"]
+  API --> DB[("MongoDB (Quotas, Optional Accounts & TTL Reports)")]
+```
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 18, Vite 7, Tailwind CSS 3, Lucide React, Recharts, jsPDF |
+| **Backend** | Node.js 24, Express 5, Mongoose 9, Zod 4, Multer 2, Helmet, CORS, `express-rate-limit` |
+| **Document Parsing** | `pdf-parse`, `mammoth`, `yauzl` (isolated child process) |
+| **Testing & CI** | Node built-in test runner (`node --test`), Supertest, `mongodb-memory-server`, Vitest, React Testing Library, GitHub Actions |
+
+---
+
+## 📂 Project Structure
+
+```text
+.
+├── .github/workflows/ci.yml   # CI: tests, production build, npm audit
+├── api/index.js               # Legacy serverless entry point (avoid for file parsing)
+├── client/
+│   ├── src/
+│   │   ├── App.jsx            # Workspace shell, navigation, analyzer flow
+│   │   ├── api.js             # API client helpers
+│   │   ├── components/        # Studio, CompareResumes, ScoreCard, History, Account, etc.
+│   │   └── utils/             # jsPDF report generator
+│   ├── vercel.json            # Split-hosting rewrites (/api -> Render backend)
+│   └── vite.config.js         # Local dev server (port 5173) & /api proxy
+├── server/
+│   ├── index.js               # Express app, middleware, health & static serving
+│   ├── routes/analysis.js     # Extract, analyze, compare, studio & history routes
+│   ├── schemas/               # Zod request validation schemas
+│   ├── models/Analysis.js     # Mongoose report schema with 30-day TTL index
+│   ├── utils/
+│   │   ├── extractText.js     # Forked worker coordinator & limits
+│   │   └── parser.js          # PDF/DOCX extraction worker
+│   ├── scoring.js             # Deterministic scoring & version diff logic
+│   ├── coach.js               # Report assembly & coaching rules
+│   ├── studio.js              # Career Studio request validation & dispatch
+│   ├── templates.js           # Built-in draft, letter & roadmap templates
+│   ├── practice.js            # Interview question & answer feedback templates
+│   ├── security.js            # Auth (scrypt), sessions, quotas & rate limiting
+│   ├── db.js                  # MongoDB connection with single transient retry
+│   ├── check-db.js            # Connectivity check script
+│   ├── load-check.js          # Synthetic concurrency & latency check
+│   └── migrate.js             # Transactional legacy unowned-record quarantine
+├── package.json               # Root scripts (dev, server, build)
+└── vercel.json                # Root Vercel deployment configuration
+```
+
+---
+
+## 🚀 Local Setup
+
+### Prerequisites
+- **Node.js 24** and `npm`
+- **MongoDB** (local instance or Atlas URI)
+
+### 1. Install dependencies
 ```sh
 npm ci --prefix client
 npm ci --prefix server
 ```
 
-Copy server/.env.example to server/.env if you have no local configuration. Set MONGODB_URI. Set CLIENT_URL to exact allowed origins, separated by commas. Keep all secrets server-side.
-
-Run `npm run server` and `npm run dev` in separate terminals. Open http://localhost:5173 and open the guest workspace. The development server proxies /api to port 5000. Use VITE_API_URL only for separate API hosting.
-
-## Verification
-
+### 2. Configure environment variables
+Copy `server/.env.example` to `server/.env`:
 ```sh
-npm --prefix server test
-npm --prefix client test
-npm run build
+cp server/.env.example server/.env
 ```
 
-Install both dependency trees before testing. Integration tests use an isolated MongoDB process and check for unexpected outbound API requests. The first run may download MongoDB. To use an installed binary, set MONGOMS_SYSTEM_BINARY and MONGOMS_VERSION. CI runs both suites, the production build and dependency checks.
+#### Server environment (`server/.env`)
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `MONGODB_URI` | Yes | — | MongoDB connection string (used for quotas, health checks, and optional accounts/history). |
+| `PORT` | No | `5000` | Port for the Express server. |
+| `CLIENT_URL` | No | `http://localhost:5173` | Comma-separated exact allowed CORS origins. |
+| `TRUST_PROXY_HOPS` | No | `0` (`1` on Render) | Number of trusted reverse proxies for accurate client IP rate limiting. |
+| `ACCOUNTS_ENABLED` | No | `false` | Set to `true` only when enabling `/api/auth` routes and saved report history. |
+| `NODE_ENV` | No | — | Set to `production` to serve `client/dist` and emit structured JSON request logs. |
 
-## Data handling and migration
+#### Client environment (optional)
+Only set `VITE_API_URL` (see `client/.env.example`) when hosting the frontend separately from the API. During local development, Vite proxies `/api` to `http://localhost:5000`.
 
-The login UI is turned off. Account API routes and history are disabled by default. Existing records stay private. Guest users cannot save reports. Set ACCOUNTS_ENABLED=true only when restoring account support.
+### 3. Run the app
+Start the API and client in separate terminals:
+```sh
+npm run server
+npm run dev
+```
+Open [http://localhost:5173](http://localhost:5173) to launch the guest workspace.
 
-- The browser keeps the bearer token in memory. Refreshing loses the local token. When accounts are enabled, sign-out revokes the server session. Sessions expire after eight hours. Usernames are local accounts without password recovery.
-- Selecting a file sends it to the API for text extraction. The server checks extracted text and job keywords without sending them to a model. Image-only scans require pasted text. Visual layout is not assessed.
-- Saving is off by default. Saved reports include the filename, derived keywords, coaching excerpts and a fingerprint for reuse within that account. Full source documents and raw resume fields are excluded. Comparisons are transient. Expired reports disappear from queries immediately and MongoDB TTL indexes remove them asynchronously.
-- Legacy rows without an owner remain inaccessible and have no automatic expiration. Before rollout, back up and inventory them, restrict access to the old deployment and arrange an authorized migration or deletion. Never assign old records by filename. The old API allowed global access. Review historical access logs if it was public.
+---
 
-## Operational checks
+## 📊 Scoring Rubric
 
-Run `node server/load-check.js` from the root after installing dependencies. It starts a temporary database, sends eight concurrent synthetic analyses and 60 history reads in batches of 12, and reports latency. Use staging for capacity planning.
+The deterministic rubric (`text-rules-v1`) scores extracted resume text out of **100 points**:
 
-Run `node migrate.js` from server to count unowned records in the configured database. Verify the target, back up data, disable old API access and restrict archive permissions before using `node migrate.js --apply`. This moves each unowned row to legacy_resume_quarantine in a transaction, preserving its ID and contents. A replica set or sharded deployment with transaction support is required. The script leaves owned rows intact and can resume after interruption. Quarantined records require a separate retention decision.
+| Criterion | Base Weight | With First-Role Job Description |
+| :--- | :---: | :---: |
+| Contact details (email & phone) | 15 | 12 |
+| Core sections (Education, Skills, Experience/Projects) | 30 | 24 |
+| Measurable outcomes (up to 3 quantified lines) | 20 | 16 |
+| Bullets or action verbs (up to 5 lines) | 20 | 16 |
+| Line length (≤ 160 characters) | 15 | 12 |
+| First-role keyword coverage | — | 20 |
 
-## Scoring
+- Each component is rounded independently.
+- **Keyword coverage** is the percentage of distinct filtered job-description terms found as exact tokens in the resume. It cannot infer implicit experience, synonyms, or proficiency levels.
+- **Limitations**: English headings and rule-based checks can miss non-standard formatting, and image-only/scanned PDFs require pasted text. Visual layout is not evaluated, and scores have no demonstrated correlation with hiring outcomes. Always review generated suggestions before use.
 
-The text rubric awards up to 15 points for contact fields, 30 for sections, 20 for quantified lines, 20 for bullets or action verbs and 15 for line length. With usable first-role keywords these weights scale to 80 points and unique keyword coverage contributes 20. Each component is rounded separately. English headings and simple text rules can miss valid experience. Comparisons show line additions and removals with whitespace trimmed, up to 30 each.
+---
 
-Role keyword coverage is the percentage of distinct filtered job terms also found in the resume. It uses exact tokens and cannot infer experience or proficiency. Review bullet suggestions for accuracy. Scores have no demonstrated correlation with hiring decisions. Before making accuracy claims, evaluate repeated live runs on labeled, consented examples across industries and experience levels.
+## 🔌 API Reference
 
-## API
+### Public & Guest Endpoints
+| Method & Path | Rate Limit | Cost | Description |
+| :--- | :---: | :---: | :--- |
+| `GET /` | — | — | Returns `{ service: "CareerLens" }`. |
+| `GET /health`, `GET /api/health` | — | — | Pings MongoDB; returns `{ status: "ready", mode: "rules" }` or `503`. |
+| `POST /api/extract-text` | 15/min | 0 | Multipart `resume` (PDF/DOCX). Independent of MongoDB. |
+| `POST /api/analyze` | 10/min | 1 | Multipart `resume` or `resumeText`, `jobs` (JSON array string, 0–3 items), optional `save` (`"true"`/`"false"`). |
+| `POST /api/compare` | 6/min | 2 | Two multipart `resume` files and 0–1 job in `jobs`. Comparisons are never stored. |
+| `POST /api/studio` | 10/min | 1 | JSON `{ action, draft, role, notes?, question?, answer? }`. Actions: `build`, `improve`, `letter`, `questions`, `review`, `roadmap`. Excluded from history. |
 
-Register or log in with JSON fields name and password at POST /api/auth/register or /api/auth/login. Send Authorization Bearer tokens on protected calls. POST /api/auth/logout ends the session.
+### Optional Account & History Endpoints
+Enabled only when `ACCOUNTS_ENABLED=true`. Pass `Authorization: Bearer <token>` on protected routes.
+- `POST /api/auth/register` / `POST /api/auth/login` — JSON `{ name, password }` (`name`: 3–40 chars `[a-z0-9_-]`, `password`: 12–128 chars). Passwords hashed with `scrypt`; sessions expire after 8 hours.
+- `POST /api/auth/logout` — Revokes the current server session.
+- `GET /api/history` — Cursor-paginated list of owned reports (`?before=<id>`, 20 per page).
+- `GET /api/history/:id` — Retrieve a single owned report.
+- `DELETE /api/history/:id` — Delete a single owned report.
+- `DELETE /api/history` — Clear all reports belonging to the current user.
 
-| Route | Input |
-|---|---|
-| POST /api/extract-text | One multipart resume, rate limited, independent of MongoDB |
-| POST /api/analyze | Multipart resume or resumeText, jobs as a JSON array string, optional save string true |
-| POST /api/compare | Two multipart resume fields and zero or one job in jobs |
-| GET /api/history | Optional before cursor from the previous page's next field |
-| GET or DELETE /api/history/:id | One owned report |
-| DELETE /api/history | Clear the current user's reports |
-| GET /health | Checks database connectivity and returns the active scoring mode |
+### Input Limits & Quotas
+- **File size**: 5 MiB per file; PDFs up to 20 pages; DOCX up to 20 MiB uncompressed / 500 entries.
+- **Text length**: Resume up to 60,000 characters; each job description up to 12,000 characters.
+- **Daily quotas** (reset at UTC midnight): **20 units** per account, **60 units** per IP, **500 units** globally (`analyze` = 1, `studio` = 1, `compare` = 2).
+- **Global `/api` throttle**: 90 requests/min per process.
 
-Files are limited to 5 MiB each, PDFs to 20 pages, resume text to 60,000 characters and each job to 12,000 characters. Daily usage limits reset at UTC midnight and allow 20 units per account, 60 per IP and 500 globally. Analysis uses one unit and comparison uses two. Additional short-term limits apply per process.
+---
 
-## Deployment checklist
+## 🔒 Data Handling & Legacy Migration
 
-1. Use a long-running Node host with child processes enabled. Build with npm run build and start npm run server with NODE_ENV=production. Express serves client/dist on the same origin. For split hosting deploy client separately with VITE_API_URL pointing to the Node host. Avoid the legacy root serverless setup for file processing.
-2. Configure TLS, a restricted database account with index creation permissions, and exact CLIENT_URL values. Verify unique and TTL indexes. Set TRUST_PROXY_HOPS only to the verified number of trusted reverse proxies and prevent direct bypass of the proxy.
-3. Allow 12 MiB multipart requests and at least 100 seconds upstream. Apply host memory and concurrency limits. Monitor request IDs, latency, 429 and 5xx counts. Avoid logging request bodies, authorization headers or report content.
-4. In staging verify /health, registration, logout, isolation, PDF and DOCX parsing, scan rejection, three-role reports, deletion and comparison with synthetic inputs. Load test the expected concurrency and configure billing alerts. Roll back only to a version with owner-scoped access.
+- **Guest mode**: Guests cannot save reports. Uploaded documents are parsed in memory and discarded after responding.
+- **Optional saved reports**: Include filename, derived keywords, coaching excerpts, and a SHA-256 fingerprint for per-account reuse — full source documents and raw resume fields are excluded. Reports carry a **30-day MongoDB TTL index** (`expiresAt`) and disappear from queries immediately upon expiration.
+- **Authentication**: Browser bearer tokens stay in memory only (lost on refresh) and have no password recovery flow.
+- **Legacy records**: Historical records without an `owner` remain inaccessible and do not auto-expire. Do **not** assign old records by filename. Use `server/migrate.js` to audit and quarantine them transactionally (requires a replica set or sharded cluster):
+  ```sh
+  cd server
 
-## 📄 License
+  # Dry run: count unowned records
+  node migrate.js
 
-This project is licensed under the [MIT License](LICENSE).
+  # After backing up, disabling old API access, and verifying the target DB:
+  node migrate.js --apply
+  ```
+  This moves unowned records into `legacy_resume_quarantine` while preserving original IDs and leaving owned records untouched.
+
+---
+
+## ✅ Verification & Operational Checks
+
+```sh
+# Run unit & integration test suites
+npm --prefix server test
+npm --prefix client test
+
+# Build the production frontend
+npm run build
+
+# Verify MongoDB connectivity using server/.env
+npm --prefix server run check:db
+
+# Run synthetic concurrency & latency benchmark (starts a temporary DB)
+node server/load-check.js
+```
+
+Server integration tests use an isolated `mongodb-memory-server` instance and assert zero unexpected outbound network calls. To reuse a preinstalled MongoDB binary instead of downloading one, set `MONGOMS_SYSTEM_BINARY` and `MONGOMS_VERSION`.
+
+GitHub Actions (`.github/workflows/ci.yml`) automatically runs both test suites, the production build, and `npm audit --audit-level=high` for `server/` and `client/` on every push and pull request.
+
+---
+
+## 🚢 Deployment Checklist
+
+1. **Host on a long-running Node runtime** with child processes enabled (required for `server/utils/parser.js`). Build with `npm run build` and start with `NODE_ENV=production npm run server` to serve `client/dist` from Express on the same origin. For split hosting, deploy `client/` separately with `VITE_API_URL` pointing to the Node host. Avoid the legacy root serverless setup for file processing.
+2. **Configure networking & DB security**: Enforce TLS, use a least-privilege database user with index creation permissions (verify unique and TTL indexes), set exact `CLIENT_URL` origins, and set `TRUST_PROXY_HOPS` strictly to your verified proxy count.
+3. **Set ingress & runtime limits**: Allow 12 MiB multipart payloads and ≥ 100s upstream timeouts, apply host memory/concurrency limits, and monitor `X-Request-Id`, latency, `429`, and `5xx` counts without logging request bodies, authorization headers, or report contents.
+4. **Stage before release**: Verify `/health`, PDF/DOCX extraction, scan rejection, three-role analysis, version comparison, and (if enabled) registration, logout, account isolation, and history deletion using synthetic inputs. Roll back only to a release that enforces owner-scoped access.
+
+---
+
+## License
+
+No `LICENSE` file is currently included in this repository. All rights reserved unless a license is added.
 
 ---
 
 <div align="center">
-  Made with ❤️ by <a href="https://github.com/Srujanhariwal18">Srujan Hariwal</a>
+  Built by <a href="https://github.com/Srujanhariwal18">Srujan Hariwal</a>
 </div>
