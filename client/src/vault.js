@@ -20,10 +20,10 @@ export async function unlock(code) {
   );
   return { token, key };
 }
-export async function seal(key, data) {
+export async function seal(key, data, max = 299970) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const bytes = new TextEncoder().encode(JSON.stringify(data));
-  if (bytes.length > 299970)
+  if (bytes.length > max)
     throw Error(
       "Backup is too large. Remove older versions or export a local file instead.",
     );
@@ -63,19 +63,41 @@ export async function sync(action, code, version, data) {
   }
   let r;
   try {
-    r = await fetch(BASE_URL + "/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(85000),
-      cache: "no-store",
-    });
+    if (!navigator.onLine)
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          window.removeEventListener("online", resume);
+          reject(Error());
+        }, 60000);
+        function resume() {
+          clearTimeout(timeout);
+          resolve();
+        }
+        window.addEventListener("online", resume, { once: true });
+      });
+    for (let i = 0; i < 3; i++) {
+      r = await fetch(BASE_URL + "/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(85000),
+        cache: "no-store",
+      });
+      if (![429, 502, 503, 504].includes(r.status) || i === 2) break;
+      const delay = Number(r.headers.get("Retry-After") || 0);
+      if (!Number.isFinite(delay) || delay > 10) break;
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(delay * 1000, 1500 * 2 ** i)),
+      );
+    }
   } catch {
     throw Error(
       "Sync unavailable. Check your connection and try again. Your local edits are still here.",
     );
   }
   if (r.status === 204) return {};
+  if (r.status === 429)
+    throw Error("Backup busy. Try again later. Keep a local export.");
   const result = await r.json().catch(() => null);
   if (!r.ok || !result)
     throw Error(result?.error || "Sync failed. Please try again.");

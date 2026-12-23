@@ -63,7 +63,7 @@ it("parses and polishes editable sections", () => {
   ).toBe("Built tools.");
 });
 it("scores interview evidence and fits a role from local training examples", () => {
-  expect(Object.keys(bank).length).toBe(10);
+  expect(Object.keys(bank).length).toBeGreaterThanOrEqual(35);
   expect(
     evaluate("When our team had to get faster I built an app and saved 5 hours")
       .score,

@@ -28,16 +28,21 @@ function docx(data) {
     .map((p) => p.textContent)
     .join("\n");
 }
-export async function extract(file, status = () => {}) {
+export async function extract(
+  file,
+  status = () => {},
+  lang = "eng",
+  layout = [],
+) {
   if (file.size > 5 * 1024 * 1024) throw Error("Choose a file under 5 MB.");
   const ext = file.name.split(".").pop().toLowerCase();
   let worker, task;
   const ocr = async (image, n) => {
-    status("Reading scan " + n + " · Loading English OCR…");
+    status("Reading scan " + n + " · Loading OCR…");
     if (!worker) {
       const { createWorker } = await import("tesseract.js");
       const base = location.origin + "/ocr";
-      worker = await createWorker("eng", 1, {
+      worker = await createWorker(lang, 1, {
         workerPath: base + "/worker.min.js",
         corePath: base + "/core.js",
         langPath: base,
@@ -87,6 +92,31 @@ export async function extract(file, status = () => {}) {
       for (let n = 1; n <= doc.numPages; n++) {
         const page = await doc.getPage(n);
         const content = await page.getTextContent();
+        const spans = content.items.filter((x) => x.str?.trim());
+        const sizes = spans.map((x) => Math.round(x.height)).filter(Boolean);
+        const gap = spans.some(
+          (x, i) =>
+            i &&
+            Math.abs(x.transform[5] - spans[i - 1].transform[5]) < 3 &&
+            x.transform[4] - spans[i - 1].transform[4] - spans[i - 1].width >
+              60,
+        );
+        const ys = [
+          ...new Set(spans.map((x) => Math.round(x.transform[5]))),
+        ].sort((a, b) => b - a);
+        const tight = ys.some((y, i) => i && ys[i - 1] - y < 6);
+        layout.push(
+          !spans.length
+            ? "Scanned page"
+            : new Set(spans.map((x) => x.fontName)).size +
+                " font runs by face · " +
+                (sizes.some((x) => x < 9)
+                  ? "Small text detected"
+                  : "No tiny text detected") +
+                " · " +
+                (gap ? "Possible columns or wide gaps" : "Single flow likely") +
+                (tight ? " · Check tight spacing" : ""),
+        );
         let line = content.items
           .map((i) =>
             i.str ? i.str + (i.hasEOL ? "\n" : " ") : i.hasEOL ? "\n" : "",

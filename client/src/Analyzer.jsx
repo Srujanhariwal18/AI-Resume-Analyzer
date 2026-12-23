@@ -1,3 +1,4 @@
+import Insights from "./Insights";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   ArrowRight,
@@ -23,14 +24,16 @@ export function Upload({
     [error, fail] = useState(""),
     [hover, over] = useState(false);
   const lock = useRef(false);
+  const [lang, pickLang] = useState("eng");
   async function open(file) {
     if (!file || lock.current) return;
     lock.current = true;
     busy(true);
     fail("");
     try {
-      const text = await extract(file, set);
-      onFile(text, file.name);
+      const layout = [];
+      const text = await extract(file, set, lang, layout);
+      onFile(text, file.name, layout);
     } catch (e) {
       fail(e.message);
     } finally {
@@ -68,6 +71,21 @@ export function Upload({
         <strong role="status">{status || title}</strong>
         <span>Browse files · PDF, DOCX, TXT, PNG or JPEG · 5 MB</span>
       </label>
+      <label>
+        Scan language
+        <select
+          value={lang}
+          disabled={!!status}
+          onChange={(e) => pickLang(e.target.value)}
+        >
+          <option value="eng">English</option>
+          <option value="hin">Hindi</option>
+          <option value="kan">Kannada</option>
+        </select>
+      </label>
+      <small>
+        OCR files download on demand. Scoring uses English headings.
+      </small>
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -82,7 +100,7 @@ export function Ring({ score }) {
     </div>
   );
 }
-function Report({ text, name, jobs, r, transfer, go, patch }) {
+function Report({ layout, text, name, jobs, r, transfer, go, patch }) {
   const [spells, set] = useState(null);
   useEffect(() => {
     let live = true;
@@ -148,6 +166,7 @@ function Report({ text, name, jobs, r, transfer, go, patch }) {
           </button>
         </div>
       </div>
+      <Insights {...{ text, r, jobs, layout }} />
       <div className="split">
         <section className="panel flow">
           <h2>How your score was calculated</h2>
@@ -269,12 +288,12 @@ function Report({ text, name, jobs, r, transfer, go, patch }) {
     </div>
   );
 }
-function Compare() {
+function Compare({ level }) {
   const [pair, change] = useState(["", ""]),
     [role, set] = useState("");
   const [a, b] = useMemo(
-    () => pair.map((t) => assess(t, [role])),
-    [pair, role],
+    () => pair.map((t) => assess(t, [role], level)),
+    [pair, role, level],
   );
   const difference = (l, r) => {
     const items = r.split("\n").map((x) => x.trim());
@@ -354,8 +373,8 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
   const [paste, mode] = useState(!!text),
     [pending, busy] = useState(false);
   const r = useMemo(
-    () => (result ? assess(text, jobs) : null),
-    [result, text, jobs],
+    () => (result ? assess(text, jobs, data.level) : null),
+    [result, text, jobs, data.level],
   );
   const change = (next) => load((old) => ({ ...old, ...next, result: false }));
   const transfer = () => {
@@ -382,7 +401,7 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
     });
     go("build");
   };
-  if (compare) return <Compare />;
+  if (compare) return <Compare level={data.level} />;
   if (result)
     return (
       <div className="flow">
@@ -390,7 +409,10 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
           <b>{name}</b>
           <button onClick={() => change({})}>Edit inputs</button>
         </div>
-        <Report {...{ r, text, jobs, name, go, patch, transfer }} />
+        <Report
+          layout={source.layout}
+          {...{ r, text, jobs, name, go, patch, transfer }}
+        />
       </div>
     );
   return (
@@ -398,6 +420,16 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
       <div className="split">
         <section className="panel flow">
           <h2>1. Your resume</h2>
+          <label>
+            Career stage
+            <select
+              value={data.level || "experienced"}
+              onChange={(e) => patch({ level: e.target.value })}
+            >
+              <option value="experienced">Experienced</option>
+              <option value="student">Student or fresher</option>
+            </select>
+          </label>
           <div className="row">
             <button
               disabled={pending}
@@ -419,8 +451,8 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
           {!paste && (
             <Upload
               busy={busy}
-              onFile={(text, name) => {
-                change({ text, name });
+              onFile={(text, name, layout) => {
+                change({ text, name, layout });
                 mode(true);
               }}
             />
@@ -441,7 +473,7 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
           )}
           <p className="tip">
             <ShieldCheck />
-            Processed on this device, including English scan recognition. Review
+            Processed on this device, including scan recognition. Review
             extracted text before scoring.
           </p>
         </section>
@@ -493,7 +525,7 @@ export default function Analyzer({ compare, data, patch, source, load, go }) {
         id="start-analysis-btn"
         disabled={!text.trim() || pending}
         onClick={() => {
-          const score = assess(text, jobs).score;
+          const score = assess(text, jobs, data.level).score;
           patch({
             audits: [{ name, date: today(), score }, ...data.audits].slice(
               0,

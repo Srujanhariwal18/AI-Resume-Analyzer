@@ -1,4 +1,4 @@
-import { profiles } from "./intelligence";
+import { profiles } from "./intelligence.js";
 const technical = [
   [
     "Explain how you would make an interactive form work with a keyboard and a screen reader.",
@@ -42,7 +42,20 @@ const technical = [
   ],
 ];
 export const bank = Object.fromEntries(
-  Object.keys(profiles).map((role, i) => [role, technical[i]]),
+  Object.keys(profiles).map((role, i) => [
+    role,
+    [
+      ...(technical[i] || []),
+      ...profiles[role].flatMap((skill) => [
+        "Walk through a project using " +
+          skill +
+          ". How did you verify the result?",
+        "What could go wrong when using " +
+          skill +
+          " and how would you diagnose it?",
+      ]),
+    ],
+  ]),
 );
 export const behavior = [
   "Tell me about a time you had to disagree with a teammate.",
@@ -50,7 +63,7 @@ export const behavior = [
   "Tell me about a difficult decision with incomplete information.",
   "How did you help someone else improve?",
 ];
-export function evaluate(answer) {
+export function evaluate(answer, question = "", technical = false) {
   const parts = [
     [
       "Situation",
@@ -73,7 +86,70 @@ export function evaluate(answer) {
       "Show what changed and how you measured it.",
     ],
   ].map(([label, re, tip]) => ({ label, tip, found: re.test(answer) }));
-  return { parts, score: parts.filter((p) => p.found).length * 25 };
+
+  const words = answer.toLowerCase().match(/[\p{L}\d]+/gu) || [];
+  const enough =
+    words.length >= 14 &&
+    new Set(words).size >= 11 &&
+    new Set(words).size / words.length > 0.38;
+  const relevant = question
+    .toLowerCase()
+    .split(/\W+/)
+    .filter(
+      (w) =>
+        w.length >= 5 ||
+        ["sql", "git", "css", "html", "aws", "java"].includes(w),
+    )
+    .some((w) => words.some((v) => v.startsWith(w.slice(0, 5))));
+  const rubric = technical
+    ? [
+        ["Topic", relevant, "Name the technique or topic asked about."],
+        [
+          "Approach",
+          /\b(use|using|first|start|implement|choose|measure|check|compare|test)\b/i.test(
+            answer,
+          ),
+          "Explain your approach.",
+        ],
+        [
+          "Reason",
+          /\b(because|since|avoid|instead|trade|prevent|so that)\b/i.test(
+            answer,
+          ),
+          "Explain a constraint or trade-off.",
+        ],
+        [
+          "Validation",
+          /\b(test|verified|validate|measure|check|monitor|compare|benchmark)\b/i.test(
+            answer,
+          ),
+          "Explain how to verify it.",
+        ],
+      ].map(([label, found, tip]) => ({ label, found, tip }))
+    : parts;
+  if (!enough)
+    return {
+      parts: [
+        {
+          label: "More detail needed",
+          tip: "Write a connected example with at least 14 words. Avoid repeated phrases.",
+          found: false,
+        },
+      ],
+      score: 0,
+    };
+  if (!technical && question && !relevant)
+    rubric.push({
+      label: "Topic",
+      found: false,
+      tip: "Connect the example directly to the question.",
+    });
+  return {
+    parts: rubric,
+    score: Math.round(
+      (100 * rubric.filter((p) => p.found).length) / rubric.length,
+    ),
+  };
 }
 export const quizzes = [
   [
@@ -117,6 +193,34 @@ export const quizzes = [
     ["6 hours", "9 hours", "24 hours"],
     0,
     "Divide 36 person-hours by six people.",
+  ],
+  [
+    "Aptitude",
+    "A train travels 150 km in 2.5 hours. Average speed?",
+    ["50 km/h", "60 km/h", "75 km/h"],
+    1,
+    "Divide distance by elapsed time.",
+  ],
+  [
+    "Coding",
+    "Which structure supports a last-in, first-out undo history?",
+    ["Stack", "Queue", "Set"],
+    0,
+    "Pop the most recent action first.",
+  ],
+  [
+    "Aptitude",
+    "Two fair coins are tossed. Probability of exactly one head?",
+    ["1/4", "1/2", "3/4"],
+    1,
+    "HT and TH are two of four equally likely outcomes.",
+  ],
+  [
+    "Aptitude",
+    "Split 120 in the ratio 2 to 3. Find the larger share.",
+    ["48", "60", "72"],
+    2,
+    "Multiply 120 by 3/5.",
   ],
 ];
 export function resource(skill) {

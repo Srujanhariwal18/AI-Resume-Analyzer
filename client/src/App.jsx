@@ -1,3 +1,4 @@
+import { Navigate, Progress } from "./Widgets";
 import {
   useEffect,
   useLayoutEffect,
@@ -35,14 +36,16 @@ import {
   BarChart3,
   Play,
 } from "lucide-react";
-import { get, set, del } from "idb-keyval";
+import { device, subscribe, Locked } from "./device";
 import { fresh, schema, sample, sampleJob, today, stages } from "./state";
-import { assess } from "./intelligence";
+import { assess, profiles } from "./intelligence";
 const Analyzer = lazy(() => import("./Analyzer"));
 const Studio = lazy(() => import("./components/Studio"));
 const Career = lazy(() => import("./Career"));
 const Settings = lazy(() => import("./Settings"));
+const Hub = lazy(() => import("./Hub"));
 const pages = {
+  hub: ["Career lab", BarChart3, "Career lab"],
   home: ["Overview", LayoutDashboard, "Your workspace"],
   analyze: ["Resume analyzer", ScanLine, "Resume analyzer"],
   build: ["Resume builder", FilePenLine, "Resume builder"],
@@ -64,7 +67,7 @@ const current = () =>
   Object.hasOwn(pages, location.hash.slice(1))
     ? location.hash.slice(1)
     : "home";
-function Home({ data, go, example }) {
+function Home({ data, go, patch, example }) {
   const counts = stages.map(
     (stage) => data.jobs.filter((j) => j.stage === stage).length,
   );
@@ -103,6 +106,7 @@ function Home({ data, go, example }) {
           </div>
         </div>
       </section>
+      <Progress data={data} go={go} patch={patch} />
       <div className="bar">
         <h2>Quick tools</h2>
       </div>
@@ -176,7 +180,7 @@ function Home({ data, go, example }) {
     </div>
   );
 }
-const storageKey = "career-workspace-v1";
+
 function readPref(key) {
   try {
     return localStorage.getItem(key);
@@ -205,16 +209,29 @@ export default function App() {
     name: "Pasted resume",
     result: false,
   });
+  const [store] = useState(device),
+    [cipher, lock] = useState(""),
+    [secure, encrypted] = useState(false),
+    [stale, changed] = useState(false);
+  useEffect(() => subscribe(() => changed(true)), []);
   const restored = useRef(null);
   const main = useRef(null),
     nav = useRef(null),
     menu = useRef(null);
   useEffect(() => {
     let active = true;
-    get(storageKey)
+    store
+      .load()
       .then((value) => {
         if (active) {
-          restored.current = value && remember ? schema.parse(value) : fresh();
+          if (value?.cipher) {
+            lock(value.cipher);
+            return;
+          }
+          restored.current =
+            value && !value.empty && remember
+              ? schema.parse(value.snapshot || value)
+              : fresh();
           update(restored.current);
           if (remember) status(value ? "Saved on device" : "Autosave on");
         }
@@ -253,7 +270,8 @@ export default function App() {
       event.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
-    set(storageKey, data)
+    store
+      .store(data)
       .then(() => {
         if (active) {
           window.removeEventListener("beforeunload", warn);
@@ -261,7 +279,10 @@ export default function App() {
         }
       })
       .catch(() => {
-        if (active) status("Save failed · export now");
+        if (active) {
+          changed(true);
+          status("Save failed · export now");
+        }
       });
     return () => {
       active = false;
@@ -304,6 +325,19 @@ export default function App() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [open]);
+  if (cipher)
+    return (
+      <Locked
+        open={async (code) => {
+          const d = await store.decode(code, cipher);
+          restored.current = d;
+          update(d);
+          encrypted(true);
+          lock("");
+          status("Saved on device");
+        }}
+      />
+    );
   if (!data) return <p className="loading">Opening workspace…</p>;
   function toggle(value) {
     if (
@@ -318,12 +352,21 @@ export default function App() {
     writePref("lens-save", value ? "on" : "off");
     if (!value) {
       status("Clearing…");
-      del(storageKey)
+      store
+        .store(null)
         .then(() => status("Session only"))
         .catch(() => status("Could not remove stored copy"));
     }
   }
-  const patch = (values) => update((d) => ({ ...d, ...values }));
+  const patch = (values) =>
+    update((d) => {
+      const track =
+        values.target &&
+        Object.keys(profiles).find(
+          (k) => k.toLowerCase() === values.target.trim().toLowerCase(),
+        );
+      return { ...d, ...values, ...(track ? { track } : {}) };
+    });
   const go = (id) => {
     location.hash = id;
     drawer(false);
@@ -333,7 +376,7 @@ export default function App() {
     load({ text, jobs: [role], name, result: true });
     patch({
       audits: [
-        { name, date: today(), score: assess(text, [role]).score },
+        { name, date: today(), score: assess(text, [role], data.level).score },
         ...data.audits,
       ].slice(0, 30),
     });
@@ -357,6 +400,7 @@ export default function App() {
   };
   return (
     <div
+      data-accent={data.accent}
       className={"shell " + (collapsed ? "mini " : "") + (open ? "opened" : "")}
     >
       {open && (
@@ -388,7 +432,7 @@ export default function App() {
             renderNav,
           )}
           <small>Job search</small>
-          {["jobs", "interview", "roadmap"].map(renderNav)}
+          {["jobs", "interview", "roadmap", "hub"].map(renderNav)}
         </nav>
         <div className="foot">
           {renderNav("settings")}
@@ -426,6 +470,7 @@ export default function App() {
             <b>{pages[view][0]}</b>
           </div>
           <div className="row">
+            <Navigate pages={pages} view={view} go={go} />
             <button
               className="plain syncStatus"
               onClick={() => go("settings")}
@@ -468,6 +513,18 @@ export default function App() {
               </button>
             )}
           </div>
+          {stale && (
+            <div role="alert" className="panel flow">
+              This tab may be out of date. Export your edits in Settings before
+              reloading. Newer saves are protected.
+              <div className="row">
+                <button onClick={() => go("settings")}>Export options</button>
+                <button onClick={() => location.reload()}>
+                  Reload saved version
+                </button>
+              </div>
+            </div>
+          )}
           <Suspense fallback={<p role="status">Loading tool…</p>}>
             {view === "home" ? (
               <Home
@@ -478,8 +535,16 @@ export default function App() {
               <Analyzer key={view} {...shared} compare={view === "compare"} />
             ) : view === "build" ? (
               <Studio {...shared} />
+            ) : view === "hub" ? (
+              <Hub {...shared} />
             ) : view === "settings" ? (
               <Settings
+                secure={secure}
+                ready={!stale && saved !== "Saving…"}
+                encrypt={async (key) => {
+                  await store.store(data, key);
+                  encrypted(true);
+                }}
                 {...shared}
                 replace={(v) => {
                   update(v);

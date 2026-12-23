@@ -7,6 +7,7 @@ import { extract, exportDocx } from "./files";
 import { get, set } from "idb-keyval";
 vi.mock("idb-keyval", () => ({
   get: vi.fn(async () => undefined),
+  update: vi.fn(async (k, fn) => set(k, fn(null).snapshot)),
   set: vi.fn(async () => {}),
   del: vi.fn(async () => {}),
 }));

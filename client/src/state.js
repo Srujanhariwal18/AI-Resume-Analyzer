@@ -36,6 +36,25 @@ const resume = z.object({
 });
 export const schema = z.object({
   format: z.literal(1),
+  level: z.enum(["student", "experienced"]).optional(),
+  days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
+  compact: z.boolean().optional(),
+  accent: z.enum(["Mint", "Blue", "Plum"]).optional(),
+  library: z
+    .array(z.object({ name: short, resume }))
+    .max(10)
+    .optional(),
+  certificates: z
+    .array(z.object({ name: short, expiry: short }))
+    .max(50)
+    .optional(),
+  dsa: z.array(z.number().int().min(0).max(7)).max(8).optional(),
+  revisionCards: z
+    .record(
+      z.string().regex(/^[0-5]$/),
+      z.object({ days: z.number().min(1).max(60), next: short }),
+    )
+    .optional(),
   syncRef: z
     .object({
       id: z.string().regex(/^[a-f0-9]{64}$/),
@@ -48,7 +67,7 @@ export const schema = z.object({
   notes: str,
   letter: str,
   track: z.enum(Object.keys(profiles)),
-  done: z.array(short).max(100),
+  done: z.array(short).max(500),
   practice: z
     .array(
       z.object({

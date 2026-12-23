@@ -109,7 +109,7 @@ test("tracker, interview, quiz, study plan and progress", async ({
   await button(p, "Start timer").click();
   await button(p, "Pause").click();
   await input(p, "Your answer").fill(
-    "During a project our goal was to cut load time. I built a cache and saved 25%.",
+    "During a project a teammate disagreed with our goal was to cut load time. I built a cache and saved 25%.",
   );
   await button(p, "Review answer").click();
   await expect(p.getByText(/100% of cues found/)).toBeVisible();
@@ -163,7 +163,17 @@ test("offline cold reload and English scan OCR", async ({
   await visit(p);
   await p.evaluate(async () => {
     await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller)
+      await new Promise((resolve) =>
+        navigator.serviceWorker.addEventListener("controllerchange", resolve, {
+          once: true,
+        }),
+      );
   });
+  await button(p, "Settings").click();
+  await button(p, "English OCR").click();
+  await expect(p.getByText(/Pack ready offline/)).toBeVisible();
+  await button(p.locator("nav"), "Overview").click();
   await context.setOffline(true);
   await p.reload();
   await button(p, "Resume analyzer").click();
@@ -214,6 +224,7 @@ test("responsive layouts, keyboard navigation and both themes", async ({
       "letter",
       "jobs",
       "interview",
+      "hub",
       "roadmap",
       "settings",
     ]) {
@@ -229,6 +240,7 @@ test("responsive layouts, keyboard navigation and both themes", async ({
           letter: "Cover letter",
           jobs: "Job tracker",
           interview: "Interview prep",
+          hub: "Career lab",
           roadmap: "Skill roadmap",
           settings: "Settings",
         }[id],
@@ -264,6 +276,7 @@ test("accessibility checks on navigation and forms across light and dark themes"
       "letter",
       "jobs",
       "interview",
+      "hub",
       "roadmap",
       "settings",
     ]) {

@@ -1,3 +1,4 @@
+import Voice from "./Voice";
 import { useState, useEffect } from "react";
 import {
   Download,
@@ -29,16 +30,31 @@ function Role({ data, patch }) {
 }
 function Roadmap({ data, patch, source }) {
   const [fromFile, useFile] = useState(Boolean(source.text));
-  const job = data.target.trim() || profiles[data.track].join(", ");
+  const track = data.track;
+  const baseline =
+    track === "Data analyst"
+      ? [
+          "excel",
+          "sql",
+          "python",
+          "power bi",
+          "statistics",
+          "pandas",
+          "tableau",
+        ]
+      : profiles[track];
   const text = fromFile ? source.text : asText(data.resume);
-  const result = match(text, job);
-  const options = [
-    ...new Set([
-      ...result.gap,
-      ...(result.required.length ? result.required : result.missing),
-      ...profiles[data.track],
-    ]),
-  ];
+  const requested = Object.keys(profiles).some(
+    (k) => k.toLowerCase() === data.target.trim().toLowerCase(),
+  )
+    ? []
+    : match(text, data.target).required;
+  const options = [...new Set([...requested, ...baseline])];
+  const result = match(text, options.join(", "));
+  options.sort(
+    (a, b) => Number(result.gap.includes(b)) - Number(result.gap.includes(a)),
+  );
+  const days = data.days || 30;
   const tasks = [
     [
       "Understand",
@@ -57,9 +73,10 @@ function Roadmap({ data, patch, source }) {
       "Record a two-minute walkthrough and write one verifiable resume bullet.",
     ],
   ];
-  const plan = tasks.map(([step, detail], i) => {
+  const plan = Array.from({ length: (days / 30) * 4 }, (_, i) => {
+    const [step, detail] = tasks[i % 4];
     const skill = options[i % options.length];
-    return { step, detail, skill, id: data.track + "-" + skill + "-" + i };
+    return { step, detail, skill, id: track + "-" + skill + "-" + i };
   });
   const done = plan.filter((p) => data.done.includes(p.id)).length;
   return (
@@ -95,10 +112,31 @@ function Roadmap({ data, patch, source }) {
               : "Practice the skills in your target role."}
         </p>
         <div className="bar">
-          <h2>Four-week plan</h2>
-          <b>{done} of 4 milestones</b>
+          <h2>
+            {track} · {days} days
+          </h2>
+          <label>
+            Duration
+            <select
+              value={days}
+              onChange={(e) => patch({ days: +e.target.value })}
+            >
+              {[30, 60, 90].map((n) => (
+                <option key={n} value={n}>
+                  {n} days
+                </option>
+              ))}
+            </select>
+          </label>
+          <b>
+            {done} of {plan.length} milestones
+          </b>
         </div>
-        <progress aria-label="Roadmap progress" value={done} max="4" />
+        <progress
+          aria-label="Roadmap progress"
+          value={done}
+          max={plan.length}
+        />
       </section>
       <div className="split">
         {plan.map(({ step, detail, skill, id }, i) => {
@@ -109,6 +147,12 @@ function Roadmap({ data, patch, source }) {
                 Week {i + 1} · {step}
               </div>
               <h2 className="capitalize">{skill}</h2>
+              <small>
+                {i < 2 ? "Foundation" : i < 6 ? "Intermediate" : "Advanced"} ·{" "}
+                {i
+                  ? "First review " + plan[i - 1].skill
+                  : "Start with the fundamentals"}
+              </small>
               <p>{detail}</p>
               <a href={href} target="_blank" rel="noreferrer">
                 {name} <ExternalLink />
@@ -120,7 +164,7 @@ function Roadmap({ data, patch, source }) {
                   onChange={(e) =>
                     patch({
                       done: e.target.checked
-                        ? [...data.done, id].slice(-100)
+                        ? [...data.done, id].slice(-500)
                         : data.done.filter((v) => v !== id),
                     })
                   }
@@ -224,7 +268,11 @@ function Interview({ data, patch }) {
             <select value={index} onChange={(e) => reset(+e.target.value)}>
               {questions.map((q, i) => (
                 <option key={q} value={i}>
-                  {i < 4 ? "Behavioral" : i < 6 ? "Technical" : "Project"}{" "}
+                  {i < 4
+                    ? "Behavioral"
+                    : i < 4 + bank[data.track].length
+                      ? "Technical"
+                      : "Project"}{" "}
                   {i + 1} · {q}
                 </option>
               ))}
@@ -250,6 +298,27 @@ function Interview({ data, patch }) {
                 : "Time’s up. Finish your answer."}
             </b>
           </div>
+          <button
+            onClick={() =>
+              reset(
+                (index +
+                  1 +
+                  Math.floor(Math.random() * (questions.length - 1))) %
+                  questions.length,
+              )
+            }
+          >
+            Shuffle question
+          </button>
+          <Voice
+            key={question}
+            question={question}
+            answer={answer}
+            enter={(v) => {
+              enter(v);
+              review(null);
+            }}
+          />
           <label>
             Your answer
             <textarea
@@ -267,7 +336,12 @@ function Interview({ data, patch }) {
               className="primary"
               disabled={!answer.trim() || !!report}
               onClick={() => {
-                const { parts, score } = evaluate(answer);
+                const { parts, score } = evaluate(
+                  answer,
+                  question,
+                  index >= behavior.length &&
+                    index < behavior.length + bank[data.track].length,
+                );
                 review({ parts, score, before: prev?.score });
                 time(null);
                 patch({
@@ -286,7 +360,12 @@ function Interview({ data, patch }) {
           </div>
         </section>
         <section className="panel flow">
-          <h2>STAR feedback</h2>
+          <h2>
+            {index < behavior.length ||
+            index >= behavior.length + bank[data.track].length
+              ? "STAR feedback"
+              : "Technical reasoning"}
+          </h2>
           <p>
             Checks for situation, task, action and result cues. For technical
             answers, verify correctness separately.
@@ -439,6 +518,14 @@ function Letter({ data, patch, go }) {
         : tone === "Warm"
           ? "I would love to join your team as a " + role
           : "I’m interested in your " + role + " opening";
+    const priorities = target
+      .split(/\n|\. /)
+      .filter((x) =>
+        /responsible|maintain|manage|lead|build|design|develop|support|collaborate/i.test(
+          x,
+        ),
+      )
+      .slice(0, 3);
     const proof = [r.fields.experience, r.fields.projects, r.fields.education]
       .filter(Boolean)
       .map((x) => x.split("\n").slice(0, 2).join("\n"))
@@ -447,6 +534,10 @@ function Letter({ data, patch, go }) {
       letter: [
         "Dear Hiring Team,",
         opening + (company ? " at " + company : "") + ".",
+        priorities?.length
+          ? "I am especially interested in this responsibility — " +
+            priorities[0].replace(/^[-• ]+/, "").slice(0, 200)
+          : "",
         r.fields.summary,
         proof,
         r.fields.skills

@@ -1,5 +1,50 @@
 // Normalise only known equivalents. Related concepts can guide study but are not counted as exact experience.
+const paths = {
+  "Data scientist": "statistics,python,pandas,regression,machine learning",
+  "QA engineer": "testing,automation,playwright,api,sql",
+  "Security analyst": "networking,linux,security,siem,incident response",
+  "DevOps engineer": "linux,git,ci/cd,terraform,kubernetes",
+  "Data engineer": "sql,python,etl,spark,airflow",
+  "Business analyst": "excel,sql,power bi,requirements gathering,communication",
+  "UI designer": "figma,typography,prototyping,accessibility",
+  "UX researcher": "user research,interviews,usability testing,analytics",
+  "Full stack developer": "javascript,react,node.js,sql,testing",
+  "Database administrator": "sql,postgresql,indexing,backups,linux",
+  "Python developer": "python,flask,django,testing,postgresql",
+  "Java developer": "java,spring boot,sql,testing,rest",
+  "iOS developer": "swift,ios,swiftui,testing",
+  "Android developer": "kotlin,android,jetpack,testing",
+  "Network engineer": "networking,routing,security,linux",
+  "Project manager": "planning,budgeting,agile,leadership",
+  "Financial analyst": "accounting,excel,finance,forecasting",
+  "Content strategist": "writing,seo,marketing,analytics",
+  "Sales specialist": "sales,crm,communication,salesforce",
+  "Technical writer": "writing,git,api,documentation",
+  "Support engineer": "customer service,linux,sql,networking",
+  "Research analyst": "research,statistics,excel,writing",
+  "Embedded engineer": "c++,microcontrollers,firmware,testing",
+  "Site reliability engineer": "linux,automation,observability,kubernetes",
+  "Product analyst": "sql,analytics,statistics,experimentation",
+};
 const terms = [
+  ...Object.values(paths).flatMap((s) => s.split(",").map((x) => [x])),
+  [
+    "data visualization",
+    "visualisation",
+    "data visualisation",
+    "visualization",
+  ],
+  ["testing", "unit testing", "unit tests"],
+  ["automation", "automated workflows"],
+  ["leadership", "team management"],
+  ["collaboration", "teamwork"],
+  ["analytics", "business intelligence"],
+  ["requirements gathering", "requirements analysis"],
+  ["documentation", "technical documentation"],
+  ["incident response", "incident management"],
+  ["ci/cd", "continuous delivery"],
+  ["machine learning", "predictive modelling", "predictive modeling"],
+  ["etl", "extract transform load"],
   ["javascript", "js", "ecmascript", "java script"],
   ["typescript", "ts"],
   ["react", "reactjs", "react.js", "react js"],
@@ -184,6 +229,7 @@ export const roles = {
     "accounting customer service salesforce",
   ],
 };
+for (const [role, list] of Object.entries(paths)) roles[role] = list.split(",");
 export const profiles = Object.fromEntries(
   Object.entries(roles).map(([r, examples]) => [
     r,
@@ -381,12 +427,17 @@ const metric =
   /\b\d+(?:\.\d+)?\s*(?:%|x\b|users?\b|hours?\b|requests?\b|customers?\b|clients?\b|projects?\b|ms\b|seconds?\b|days?\b|teams?\b|people\b)|[$€₹]\d/i;
 const action =
   /^(?:[-•*▪]|(?:I )?(?:built|created|managed|improved|led|implemented|developed|designed|reduced|delivered|increased|automated|tested|collaborated|launched|analyzed|mentored|optimized))\s/i;
-export function assess(text, jobs = []) {
+export function assess(text, jobs = [], level = "experienced") {
   const clean = text.trim(),
     lines = text.split(/\r?\n/),
     issues = [],
     detected = new Set(),
     markers = new Set();
+  const titles = new Map(),
+    seen = new Set(),
+    examples = [];
+  let duplicates = 0,
+    section = "";
   let quantified = 0,
     bullets = 0,
     long = 0,
@@ -398,9 +449,53 @@ export function assess(text, jobs = []) {
     if (!line) return;
     const add = (hint) => issues.push({ line: i + 1, hint, text: line });
     const h = heading(line);
-    if (h) detected.add(h[0]);
-    if (metric.test(line)) quantified++;
-    if (action.test(line)) bullets++;
+    if (h) {
+      section = h[0];
+      titles.set(section, i);
+    }
+    const body = (h ? line.replace(h[1], "") : line)
+      .replace(/^[-•*▪]\s*/, "")
+      .trim();
+    if (!body) return;
+    const key = body.toLowerCase().replace(/[^\p{L}\d+#]/gu, "");
+    if (seen.has(key)) {
+      add("Duplicate line. Keep one example and add distinct evidence.");
+      duplicates++;
+      return;
+    }
+    seen.add(key);
+    const words = body.match(/\p{L}+/gu) || [];
+    const tags = tokens(body);
+    if (tags.length > 4 && new Set(tags).size < tags.length * 0.5) {
+      add("Repeated keywords. Describe how you used the skill.");
+      errors++;
+      return;
+    }
+    if (section && words.length >= (section === "skills" ? 1 : 2))
+      detected.add(section);
+    if (words.length >= 5 && action.test(line)) {
+      bullets++;
+      examples.push(body);
+      if (metric.test(body)) quantified++;
+      else if (section === "experience" || section === "projects")
+        add("Explain the result or scale of this action.");
+    }
+    if (
+      /\b(?:was|were|is|are) (?:responsible for|tasked with|involved in)\b/i.test(
+        body,
+      )
+    ) {
+      errors++;
+      add("Use an active verb and identify the work you owned.");
+    }
+    if (
+      /\b(?:alot|could of|should of|would of|more better|each of them are|has went|I were responsible)\b/i.test(
+        body,
+      )
+    ) {
+      errors++;
+      add("Check verb tense, agreement and word choice.");
+    }
     if (line.length > 160 || line.split(/\s+/).length > 30) {
       long++;
       add("Break this line into shorter statements.");
@@ -430,7 +525,16 @@ export function assess(text, jobs = []) {
     phone = /(?:^|[^\d])(?:\+?\d[\d ().-]{7,}\d)(?!\d)/.test(
       clean.replace(/\b\d{4}\s*[-–—]\s*\d{4}\b/g, ""),
     );
+  for (const [key, i] of titles)
+    if (!detected.has(key))
+      issues.push({
+        line: i + 1,
+        text: lines[i],
+        hint: "Empty or incomplete section. Add supporting details.",
+      });
+  const evidence = new Set(tokens(examples.join("\n")));
   const matches = jobs.filter((j) => j.trim()).map((j) => match(text, j));
+  for (const m of matches) m.proven = m.required.filter((t) => evidence.has(t));
   const first = matches[0],
     parts = [];
   function part(label, max, ratio, tip) {
@@ -447,14 +551,16 @@ export function assess(text, jobs = []) {
     part(
       "Relevant skills",
       20,
-      first.relevance / 100,
+      first.relevance / 200 + first.proven.length / first.required.length / 2,
       "Show a project that demonstrates a required skill.",
     );
   part(
     "Experience & impact",
     15,
-    (Math.min(1, quantified / 3) + Math.min(1, bullets / 4)) / 2,
-    "Lead with action verbs and show three measurable outcomes where you have evidence.",
+    (Math.min(1, quantified / (level === "student" ? 1 : 3)) +
+      Math.min(1, bullets / (level === "student" ? 2 : 4))) /
+      2,
+    "Lead with action verbs and show measurable outcomes where you have evidence.",
   );
   const sections =
     ["skills", "education"].filter((k) => detected.has(k)).length +
@@ -503,6 +609,12 @@ export function assess(text, jobs = []) {
     allocated += max;
     return { ...p, max, points: Math.round(max * p.ratio) };
   });
+  const confidence =
+    (bullets === 0 ? 0.45 : bullets === 1 ? 0.78 : 1) *
+    Math.max(0.5, 1 - duplicates * 0.12);
+  if (confidence < 1) {
+    for (const p of breakdown) p.points = Math.round(p.points * confidence);
+  }
   const score = breakdown.reduce((a, b) => a + b.points, 0);
   return {
     score,
@@ -510,6 +622,10 @@ export function assess(text, jobs = []) {
     issues,
     edits,
     matches,
+    confidence,
+    examples,
+    duplicates,
+    sections: [...detected],
     roles: recommend(clean),
     quantified,
     bullets,

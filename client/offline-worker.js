@@ -1,6 +1,16 @@
 // Only immutable app code, fonts and language files are eligible. Never cache API calls or user input.
 self.addEventListener("install", (event) =>
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(urls))),
+  event.waitUntil(
+    caches
+      .open(cacheName)
+      .then((cache) =>
+        cache.addAll(
+          urls.filter(
+            (u) => !u.startsWith("/ocr/") && !u.startsWith("/language/"),
+          ),
+        ),
+      ),
+  ),
 );
 self.addEventListener("activate", (event) =>
   event.waitUntil(
@@ -28,6 +38,12 @@ self.addEventListener("fetch", (event) => {
     caches
       .open(cacheName)
       .then((cache) => cache.match(path))
-      .then((r) => r || fetch(request)),
+      .then(async (r) => {
+        if (r) return r;
+        const response = await fetch(request);
+        if (response.ok)
+          await (await caches.open(cacheName)).put(path, response.clone());
+        return response;
+      }),
   );
 });

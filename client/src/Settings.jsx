@@ -1,3 +1,5 @@
+import Connections from "./Connections";
+import { Protection } from "./device";
 import { useState } from "react";
 import { Cloud, HardDrive, ShieldCheck, Download, Trash2 } from "lucide-react";
 import { save } from "./files";
@@ -5,6 +7,9 @@ import { schema, fresh } from "./state";
 import { sync, createCode } from "./vault";
 export default function Settings({
   data,
+  secure,
+  encrypt,
+  ready,
   replace,
   remember,
   toggle,
@@ -37,7 +42,11 @@ export default function Settings({
     )
       return;
     busy(true);
-    set("Connecting to backup storage…");
+    set(
+      navigator.onLine
+        ? "Connecting to backup storage…"
+        : "Transfer queued for up to one minute. Keep Settings open.",
+    );
     try {
       const r = await sync(type, code, version, data);
       if (type === "read" && !restore({ ...r.data, syncRef: r.syncRef })) {
@@ -72,10 +81,12 @@ export default function Settings({
       <fieldset disabled={pending} className="panel flow">
         <HardDrive />
         <h2>On this device</h2>
+        <Protection {...{ secure, encrypt, remember, ready }} />
         <p>
           Autosave keeps your draft, versions, tracker and practice in this
-          browser. Anyone using this browser profile can see them. Uploaded
-          source files are never saved.
+          browser. Lock encrypted workspaces before sharing the device. JSON
+          exports are readable by anyone with the file. Uploaded source files
+          are never saved.
         </p>
         <label className="check">
           <input
@@ -219,6 +230,7 @@ export default function Settings({
         </fieldset>
         <p role="status">{message}</p>
       </section>
+      <Connections />
     </div>
   );
 }

@@ -4,12 +4,20 @@
 
 ## Using the workspace
 
-- **Resume analyzer** reads PDF, DOCX, TXT, PNG and JPEG up to 5 MiB. PDF.js extracts text from up to 20 pages. Tesseract reads English on image-only pages and images. Check the text before scoring. Multi-column, mixed scan/text, handwriting and complex layouts may need manual corrections. The input limit is 60,000 characters.
-- **Job matching** compares up to three descriptions, normalizes common aliases like JS and JavaScript, and shows matched and missing terms. Only the first usable target affects the readiness score. A small multinomial naive Bayes classifier fitted in the browser ranks roles from ten curated profiles. These are suggestions, not hiring probabilities.
+- **Resume analyzer** reads PDF, DOCX, TXT, PNG and JPEG up to 5 MiB. PDF.js extracts text from up to 20 pages. Tesseract reads English, Hindi or Kannada on image-only pages and images. Check the text before scoring. Multi-column, mixed scan/text, handwriting and complex layouts may need manual corrections. The input limit is 60,000 characters.
+- **Job matching** compares up to three descriptions, normalizes common aliases like JS and JavaScript, and shows matched and missing terms. Only the first usable target affects the readiness score. A small multinomial naive Bayes classifier fitted in the browser ranks roles from 35 curated profiles. These are suggestions, not hiring probabilities.
 - **Resume builder** starts from notes, an import, analyzer text or a blank form. Choose among 12 templates. Reorder by dragging or using arrow buttons. Save up to ten snapshots, compare or restore them, polish wording and review the live score. Print / PDF uses the browser print dialog. Choose A4, disable browser headers and footers and check page breaks. Compact mode reduces space but cannot guarantee one page. DOCX export uses editable text with simple headings. QR codes appear in the print layout.
 - **Compare resumes** shows score and keyword changes plus the first 30 added and removed lines. **Cover letter** has three editable templates. **Portfolio** exports a standalone HTML file from the draft. Check the file for personal information before publishing.
-- **Job tracker** provides five stages, notes, dates, links and in-app follow-up reminders. **Interview prep** includes a timed question bank, STAR language cues, a practice history and short coding and aptitude quizzes. **Skill roadmap** offers four weekly milestones with study resources and progress tracking. STAR cues do not assess technical accuracy.
-- **Offline use** starts after a successful first load of the production build on HTTPS or localhost. Settings reports when app assets are ready. Allow storage and wait for the initial download of the PDF and English language files. The service worker caches only the listed static resources. Close older tabs to activate a new release. External study links and cloud transfers need connectivity.
+- **Job tracker** provides five stages, notes, dates, links and in-app follow-up reminders. **Interview prep** includes a timed question bank, STAR language cues, a practice history and short coding and aptitude quizzes. **Skill roadmap** offers 30, 60 or 90 days of milestones with study resources and progress tracking. STAR cues do not assess technical accuracy.
+- **Offline use** starts after a successful first load of the production build on HTTPS or localhost. Settings reports when app assets are ready. Use Settings to prepare each OCR language and English spelling pack while online. Prepare them again after an app update. The service worker caches only the listed static resources. Close older tabs to activate a new release. External study links and cloud transfers need connectivity.
+
+## Career tools and privacy
+
+- **Overview** charts recent scores, practice history and the current offer rate. Use Quick start to change button colors or step through the tools. Press Ctrl+K or Cmd+K to search tools.
+- **Career lab** at `#hub` includes career paths, project ideas, certification dates, coding milestones and spaced revision. Paste profile text for a local review. The optional GitHub lookup sends a username to the public GitHub API and reads up to 100 recent public repositories. It can be rate limited. LinkedIn review uses pasted text.
+- **Evidence review** shows detected fields, reading order, missing skills, related concepts and project evidence. Related concepts use a curated vocabulary. They earn no exact-match points. Verify text order and redactions when exporting. Grammar, scoring and section detection assume English.
+- **Voice practice** supports local recording and playback, typed transcripts, possible filler counts and estimated pace. On-device English dictation and reading aloud require compatible browser voices or installed language support. Audio stays in memory until the question changes or the tool closes.
+- **My resumes** saves ten named copies separately from snapshots. Autosave checks revisions across tabs. Export unsaved edits before reloading a stale tab. Settings offers optional device encryption. Save the downloaded device code separately before enabling it. The code is required after reload and cannot be recovered. Local JSON exports remain readable. Cloud backup uses a separate code and has a smaller size limit. Offline transfer attempts wait up to one minute with Settings open.
 
 ## Readiness rubric
 
@@ -24,7 +32,7 @@
 | Email and phone | 5 |
 | Text formatting | 5 |
 
-Weights for unavailable job checks are redistributed proportionally. The UI gives a breakdown, line-specific English grammar, punctuation and consistency hints and separate dictionary suggestions. Names and domain terms may be flagged. Visual layout, qualifications and real employer decisions cannot be inferred from this rubric. The browser implementation lives in client/src/intelligence.js. The older HTTP analysis and studio endpoints retain their original deterministic rubric for compatibility.
+Repeated lines and unsupported claims reduce the score. Student mode uses lower evidence thresholds. Listed skills receive partial credit until demonstrated in actions. Weights for unavailable job checks are redistributed proportionally. The UI gives a breakdown, line-specific English grammar, punctuation and consistency hints and separate dictionary suggestions. Names and domain terms may be flagged. Visual layout, qualifications and real employer decisions cannot be inferred from this rubric. The browser implementation lives in client/src/intelligence.js. The older HTTP analysis and studio endpoints retain their original deterministic rubric for compatibility.
 
 ## Storage and optional sync
 
@@ -38,7 +46,7 @@ The client uses Web Crypto AES-GCM with a random 256-bit key and fresh 96-bit IV
 
 Use Node 24 and npm. The client works independently except for cloud transfers.
 
-Everything runs on the application server using built-in rules and templates (`text-rules-v1`). **No external AI provider, API key, or outbound model call is required.**
+The browser runs the workspace. Optional legacy endpoints use built-in rules and templates. **No external AI provider, API key, or outbound model call is required.**
 
 ---
 
@@ -47,14 +55,14 @@ Everything runs on the application server using built-in rules and templates (`t
 ### Core Workspace Tools
 | Tool | Route | Capabilities |
 | :--- | :--- | :--- |
-| **Resume Analyzer** | `#analyzer` | Upload PDF/DOCX or paste plain text, inspect detected contact fields and sections, score structure, match keywords across up to 3 job descriptions, review bullet rewrite suggestions, and export a PDF report. |
-| **Resume Builder** | `#builder` | Edit Profile, Experience, Projects, Education, and Skills live; import parsed text from the Analyzer or generate structured drafts from notes; switch between **Classic**, **Modern**, and **Minimal** layouts; preview suggestions before applying; undo the last edit; print via the browser's **Save as PDF**. |
+| **Resume Analyzer** | `#analyze` | Upload PDF/DOCX or paste plain text, inspect detected contact fields and sections, score structure, match keywords across up to 3 job descriptions, review bullet rewrite suggestions, and export a PDF report. |
+| **Resume Builder** | `#build` | Edit Profile, Experience, Projects, Education, and Skills live; import parsed text from the Analyzer or generate structured drafts from notes; switch between 12 layouts; preview suggestions before applying; undo the last edit; print via the browser's **Save as PDF**. |
 | **Cover Letter** | `#letter` | Generate an editable, role-targeted cover letter draft from your current resume sections and export via print/PDF. |
-| **Mock Interview** | `#interview` | Practice 3 template-generated interview questions for your target role and receive structured feedback checking answer length and numeric details. |
-| **Skill Roadmap** | `#roadmap` | Generate a 4-week target-role learning plan with interactive progress tracking. |
+| **Mock Interview** | `#interview` | Practice role-specific and behavioral questions with structured feedback. |
+| **Skill Roadmap** | `#roadmap` | Generate a 30, 60 or 90 day target-role learning plan with interactive progress tracking. |
 | **Compare Resumes** | `#compare` | Compare two uploaded PDF/DOCX versions side by side (with up to 1 optional target job) and view trimmed line additions and removals (up to 30 each). |
 
-> **Note:** Editing your resume draft or changing the target role clears dependent studio outputs to avoid stale results. Studio drafts are stored in browser memory during navigation — export or print to PDF before refreshing.
+Review generated drafts after changing targets. Export a copy before clearing browser storage.
 
 ### Security & Reliability Highlights
 - **Sandboxed document parsing**: Each PDF/DOCX extraction runs in a forked Node worker (`server/utils/parser.js`) with a 192 MB V8 heap cap, 12-second timeout, and a concurrency limit of 4 active parses.
@@ -155,7 +163,7 @@ Use CHANNEL=chrome to test with installed Chrome, or SITE to test a deployed bui
 
 Build the client with Vite. Serve client/dist over HTTPS and route /api to the Express service, or set VITE_API_URL at build time. The client Vercel configuration proxies to the Render service. The backend requires MongoDB with permission to create indexes. GET /api/health checks the database. Monitor deployment health, capacity, storage use, timeouts and 429 responses. Hosting and database allowances depend on your plan.
 
-## Legacy data
+## Legacy HTTP scoring
 
 | Criterion | Base Weight | With First-Role Job Description |
 | :--- | :---: | :---: |

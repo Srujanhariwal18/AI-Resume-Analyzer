@@ -1,3 +1,5 @@
+import { tailor } from "../Insights";
+import { Drafts } from "../Widgets";
 import { useEffect, useRef, useState, useMemo } from "react";
 import {
   ArrowDown,
@@ -82,6 +84,8 @@ function Paper({ resume }) {
 export default function Studio({ data, patch, review, source }) {
   const r = data.resume,
     { fields, order } = r;
+  const [family, filter] = useState("All"),
+    [focus, toggle] = useState(false);
   const [undo, back] = useState([]),
     [redo, forward] = useState([]),
     [changes, suggest] = useState(null);
@@ -90,8 +94,8 @@ export default function Studio({ data, patch, review, source }) {
     [pending, busy] = useState(false);
   const text = asText(r),
     score = useMemo(
-      () => assess(text, [data.target]).score,
-      [text, data.target],
+      () => assess(text, [data.target], data.level).score,
+      [text, data.target, data.level],
     );
   function edit(values) {
     back([...undo, r].slice(-50));
@@ -143,7 +147,7 @@ export default function Studio({ data, patch, review, source }) {
   });
   const valid = !!text.trim();
   return (
-    <div className="flow">
+    <div className={focus ? "flow focused" : "flow"}>
       <div className="bar toolbar" id="editor-start">
         <button
           className="jump"
@@ -209,6 +213,24 @@ export default function Studio({ data, patch, review, source }) {
           {message}
         </p>
       )}
+      <div className="row">
+        <button aria-pressed={focus} onClick={() => toggle(!focus)}>
+          {focus ? "Exit focus" : "Focus mode"}
+        </button>
+        {data.target.trim() && (
+          <button
+            onClick={() => {
+              edit({ fields: tailor(fields, data.target) });
+              say(
+                "Reordered matching skills and standalone project bullets. Review or undo.",
+              );
+            }}
+          >
+            Prioritize target skills
+          </button>
+        )}
+      </div>
+      <Drafts data={data} edit={edit} patch={patch} />
       <div className="split builder">
         <div className="flow">
           <details className="panel">
@@ -253,25 +275,44 @@ export default function Studio({ data, patch, review, source }) {
           <details className="panel">
             <summary>Templates & typography · {r.template}</summary>
             <div className="flow">
+              <label>
+                Browse templates
+                <select value={family} onChange={(e) => filter(e.target.value)}>
+                  <option>All</option>
+                  <option>Traditional</option>
+                  <option>Creative</option>
+                  <option>Minimal</option>
+                </select>
+              </label>
               <div className="styles">
-                {templates.map((t) => (
-                  <button
-                    key={t}
-                    aria-pressed={r.template === t}
-                    onClick={() => edit({ template: t })}
-                  >
-                    <span
-                      className={"swatch " + t}
-                      aria-hidden="true"
-                      style={{ "--ink": r.color }}
+                {templates
+                  .filter(
+                    (t, i) =>
+                      family === "All" ||
+                      {
+                        Traditional: [0, 1, 4, 10],
+                        Creative: [2, 3, 6, 8],
+                        Minimal: [5, 7, 9, 11],
+                      }[family].includes(i),
+                  )
+                  .map((t) => (
+                    <button
+                      key={t}
+                      aria-pressed={r.template === t}
+                      onClick={() => edit({ template: t })}
                     >
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    {t}
-                  </button>
-                ))}
+                      <span
+                        className={"swatch " + t}
+                        aria-hidden="true"
+                        style={{ "--ink": r.color }}
+                      >
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      {t}
+                    </button>
+                  ))}
               </div>
               <div className="split">
                 <label>

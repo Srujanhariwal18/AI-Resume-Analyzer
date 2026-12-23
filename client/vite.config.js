@@ -4,6 +4,12 @@ import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 const assets = {
+  ...Object.fromEntries(
+    ["hin", "kan"].map((l) => [
+      "ocr/" + l + ".traineddata.gz",
+      "@tesseract.js-data/" + l + "/4.0.0_best_int/" + l + ".traineddata.gz",
+    ]),
+  ),
   "ocr/worker.min.js": "tesseract.js/dist/worker.min.js",
   "ocr/core.js": "tesseract.js-core/tesseract-core-lstm.wasm.js",
   "ocr/eng.traineddata.gz":

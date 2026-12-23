@@ -1292,3 +1292,140 @@ details.panel {
 .sectionEdit span[draggable] svg {
   pointer-events: none;
 }
+
+.shell[data-accent="Blue"] {
+  --button: #2052a3;
+}
+.shell[data-accent="Plum"] {
+  --button: #753c85;
+}
+.reading {
+  max-height: 22rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.reading p {
+  padding: 0.5rem 0.8rem;
+  border-inline-start: 3px solid var(--border);
+}
+.reading small {
+  display: block;
+  color: inherit;
+}
+.reading .warning {
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 9%, transparent);
+}
+.reading .proof {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.metrics button {
+  display: grid;
+  text-align: left;
+  justify-content: stretch;
+  background: var(--bg);
+  padding: 16px;
+  gap: 10px;
+}
+.metrics span {
+  color: var(--soft);
+  font-weight: 500;
+}
+.spark {
+  display: flex;
+  align-items: end;
+  height: 38px;
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.spark i {
+  background: #487bd1;
+  flex: 1;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+}
+progress,
+audio {
+  max-width: 100%;
+  width: 100%;
+  accent-color: var(--button);
+}
+dialog.panel {
+  color: var(--text);
+  width: min(420px, 92vw);
+  max-height: 80dvh;
+  margin: auto;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #031929a8;
+}
+.dock {
+  display: none;
+}
+@media screen and (max-width: 760px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+  .surface {
+    padding-bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+  .dock {
+    display: flex;
+    position: fixed;
+    inset: auto 0 0;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    z-index: 5;
+    justify-content: space-around;
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
+  }
+  .dock button {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    border: 0;
+    padding: 5px;
+    min-width: 48px;
+  }
+  .dock [aria-current] {
+    background: var(--tint);
+    color: var(--accent);
+  }
+  html {
+    scroll-padding-bottom: 88px;
+  }
+}
+@media screen and (max-width: 420px) {
+  header b {
+    display: none;
+  }
+}
+@media screen and (min-width: 961px) {
+  .shell:has(.focused) aside,
+  .shell:has(.focused) header {
+    display: none;
+  }
+  .shell:has(.focused) {
+    grid-template-columns: 1fr;
+  }
+  .shell:has(.focused) .surface {
+    margin: 0;
+    width: 100%;
+  }
+  .focused .preview {
+    top: 1rem;
+  }
+}
+@media screen and (max-width: 960px) {
+  .focused > .panel,
+  .focused .toolbar {
+    display: none;
+  }
+}
