@@ -263,8 +263,8 @@ test("responsive layouts, keyboard navigation and both themes", async ({
 test("accessibility checks on navigation and forms across light and dark themes", async ({
   page: p,
 }) => {
+  await p.addInitScript({ path: "node_modules/axe-core/axe.min.js" });
   await visit(p);
-  await p.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
   for (const mode of ["day", "night"]) {
     if (mode === "night") await button(p, "Dark mode").click();
     for (const id of [
@@ -296,58 +296,61 @@ test("accessibility checks on navigation and forms across light and dark themes"
     }
   }
 });
-test("backup controls, local export and restoration with encrypted transport", async ({
-  page: p,
-}) => {
-  let record = null;
-  await p.route("**/api/sync", async (route) => {
-    const { action, payload, token } = route.request().postDataJSON();
-    if (action === "write") {
-      record = { payload, token, version: 1, expiresAt: "2030-01-01" };
-    }
-    if (action === "remove") {
-      record = null;
-      return route.fulfill({ status: 204 });
-    }
-    return route.fulfill({ json: record });
+test.describe("isolated transport", () => {
+  test.use({ serviceWorkers: "block" });
+  test("backup controls, local export and restoration with encrypted transport", async ({
+    page: p,
+  }) => {
+    let record = null;
+    await p.route("**/api/sync", async (route) => {
+      const { action, payload, token } = route.request().postDataJSON();
+      if (action === "write") {
+        record = { payload, token, version: 1, expiresAt: "2030-01-01" };
+      }
+      if (action === "remove") {
+        record = null;
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ json: record });
+    });
+    p.on("dialog", (d) => d.accept());
+    await visit(p, "build");
+    await input(p, "Full name").fill("Private sample");
+    await button(p, "Settings").click();
+    const download = p.waitForEvent("download");
+    await button(p, "Export readable JSON").click();
+    const f = await (await download).path();
+    await button(p, "New code").click();
+    const code = await input(p, "Recovery code").inputValue();
+    await button(p, "Upload encrypted").click();
+    await expect(p.getByText(/Encrypted backup saved/)).toBeVisible();
+    expect(record.token).not.toEqual(code);
+    expect(record.payload).not.toContain("Private sample");
+    await saved(p);
+    await p.reload();
+    await input(p, "Recovery code").fill(code);
+    await expect(button(p, "Upload encrypted")).toBeEnabled();
+    await button(p, "Clear workspace").click();
+    await input(p, "Recovery code").fill(code);
+    await button(p, "Restore backup").click();
+    await expect(p.getByText(/Workspace restored/)).toBeVisible();
+    await button(p, "Delete cloud copy").click();
+    await expect(p.getByText(/Cloud copy deleted/)).toBeVisible();
+    expect(record).toBeNull();
+    await button(p, "Resume builder").click();
+    await expect(input(p, "Full name")).toHaveValue("Private sample");
+    await button(p, "Settings").click();
+    await button(p, "Clear workspace").click();
+    await p.locator("input[type=file]").setInputFiles({
+      name: "workspace.json",
+      mimeType: "application/json",
+      buffer: readFileSync(f),
+    });
+    await expect(p.getByText(/Local workspace imported/)).toBeVisible();
+    await input(p, "Autosave on this device").uncheck();
+    await expect(button(p, "Storage settings. Session only")).toBeVisible();
+    await p.reload();
+    await button(p, "Resume builder").click();
+    await expect(input(p, "Full name")).toHaveValue("");
   });
-  p.on("dialog", (d) => d.accept());
-  await visit(p, "build");
-  await input(p, "Full name").fill("Private sample");
-  await button(p, "Settings").click();
-  const download = p.waitForEvent("download");
-  await button(p, "Export readable JSON").click();
-  const f = await (await download).path();
-  await button(p, "New code").click();
-  const code = await input(p, "Recovery code").inputValue();
-  await button(p, "Upload encrypted").click();
-  await expect(p.getByText(/Encrypted backup saved/)).toBeVisible();
-  expect(record.token).not.toEqual(code);
-  expect(record.payload).not.toContain("Private sample");
-  await saved(p);
-  await p.reload();
-  await input(p, "Recovery code").fill(code);
-  await expect(button(p, "Upload encrypted")).toBeEnabled();
-  await button(p, "Clear workspace").click();
-  await input(p, "Recovery code").fill(code);
-  await button(p, "Restore backup").click();
-  await expect(p.getByText(/Workspace restored/)).toBeVisible();
-  await button(p, "Delete cloud copy").click();
-  await expect(p.getByText(/Cloud copy deleted/)).toBeVisible();
-  expect(record).toBeNull();
-  await button(p, "Resume builder").click();
-  await expect(input(p, "Full name")).toHaveValue("Private sample");
-  await button(p, "Settings").click();
-  await button(p, "Clear workspace").click();
-  await p.locator("input[type=file]").setInputFiles({
-    name: "workspace.json",
-    mimeType: "application/json",
-    buffer: readFileSync(f),
-  });
-  await expect(p.getByText(/Local workspace imported/)).toBeVisible();
-  await input(p, "Autosave on this device").uncheck();
-  await expect(button(p, "Storage settings. Session only")).toBeVisible();
-  await p.reload();
-  await button(p, "Resume builder").click();
-  await expect(input(p, "Full name")).toHaveValue("");
 });
