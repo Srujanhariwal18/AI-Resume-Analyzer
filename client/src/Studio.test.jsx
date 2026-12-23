@@ -1,104 +1,95 @@
-// @vitest-environment jsdom
-import { it, expect, vi, afterEach } from "vitest";
+import { it, expect } from "vitest";
 import {
-  render,
-  screen,
-  fireEvent,
-  cleanup,
-  within,
-} from "@testing-library/react";
-import Studio from "./components/Studio";
-import { studioRequest } from "./api";
-vi.mock("./api", () => ({ studioRequest: vi.fn() }));
-afterEach(() => {
-  cleanup();
-  studioRequest.mockReset();
+  asText,
+  assess,
+  match,
+  organize,
+  polish,
+  recommend,
+  labels,
+} from "./intelligence";
+import { fresh, schema, sample, sampleJob, safeLink } from "./state";
+import { bank, evaluate } from "./practice";
+import { createCode, unlock, seal, openVault } from "./vault";
+it("resolves aliases without conflating distinct languages", () => {
+  const r = match(
+    "React.js JS PostgreSQL Amazon Web Services C++",
+    "React JavaScript Postgres AWS C++ Java C#",
+  );
+  expect(r.matched).toEqual([
+    "react",
+    "javascript",
+    "postgresql",
+    "aws",
+    "c++",
+  ]);
+  expect(r.gap).toEqual(["java", "c#"]);
+  expect(match("React, JS", "JavaScript").coverage).toBe(100);
+  expect(match("React JS", "JavaScript").coverage).toBe(0);
+  expect(match("JavaScript", "java").coverage).toBe(0);
 });
-const enter = (field, value) =>
-  fireEvent.change(screen.getByLabelText(field), { target: { value } });
-const click = (text) =>
-  fireEvent.click(screen.getByRole("button", { name: text }));
-it("builds and edits a resume, applies a change and restores the previous draft", async () => {
-  const analyze = vi.fn();
-  render(<Studio onAnalyze={analyze} />);
-  const draft = {
-    summary: "Developer",
-    experience: "Built UI",
-    skills: "React",
-    education: "",
-    projects: "",
-  };
-  studioRequest.mockResolvedValueOnce({
-    ...draft,
-    mode: "rules",
-    fallback: true,
-  });
-  enter("Resume notes", "React developer. Built UI.");
-  click("Build draft");
-  const preview = within(screen.getByLabelText("Live preview"));
-  await preview.findByText("Developer");
-  enter("Profile", "Junior developer");
-  expect(preview.getByText("Junior developer")).toBeTruthy();
-  studioRequest.mockResolvedValueOnce({
-    changes: [
-      {
-        section: "experience",
-        suggested: "Created user interfaces",
-        reason: "Clearer",
-      },
-    ],
-  });
-  click("Suggest edits");
-  expect(studioRequest.mock.calls[1][0].draft).toEqual({
-    ...draft,
-    summary: "Junior developer",
-  });
-  await screen.findByText("Apply edit");
-  click("Apply edit");
-  expect(preview.getByText("Created user interfaces")).toBeTruthy();
-  click(/Undo/);
-  expect(preview.getByText("Built UI")).toBeTruthy();
-  click("Open in analyzer");
-  expect(analyze.mock.calls[0][0]).toContain("Junior developer");
+it("normalizes the eight weights, flags language and scores the first role", () => {
+  expect(assess("").score).toBe(0);
+  for (const jobs of [
+    [],
+    ["and the"],
+    ["management"],
+    [sampleJob],
+    ["React", "Figma", "Java"],
+  ]) {
+    const r = assess(sample, jobs);
+    expect(r.breakdown.reduce((s, p) => s + p.max, 0)).toBe(100);
+    expect(r.score).toBeGreaterThan(40);
+    expect(r.score).toBeLessThanOrEqual(100);
+  }
+  expect(assess(sample, [sampleJob]).breakdown.map((p) => p.max)).toEqual([
+    25, 20, 15, 15, 10, 5, 5, 5,
+  ]);
+  expect(
+    assess("I has the the experiance\n2025-2020").issues.length,
+  ).toBeGreaterThanOrEqual(4);
+  expect(assess("Skills\nReact", ["React", "SQL"]).score).toBeGreaterThan(
+    assess("Skills\nReact", ["SQL", "React"]).score,
+  );
 });
-it("uses the target for a letter, practice and milestones", async () => {
-  render(<Studio />);
-  enter("Skills", "React");
-  enter(/Target role/, "Web developer");
-  click("Cover letter");
-  studioRequest.mockResolvedValueOnce({ letter: "Dear team" });
-  click("Draft letter");
-  await screen.findByDisplayValue("Dear team");
-  enter("Letter text", "Hello team");
-  click("Mock interview");
-  studioRequest.mockResolvedValueOnce({
-    questions: ["Describe a project", "Second", "Third"],
-  });
-  click("Start interview");
-  await screen.findByText("Describe a project");
-  enter("Your answer", "I tested the navigation.");
-  studioRequest.mockResolvedValueOnce({
-    strength: "Scope",
-    improvement: "Give detail",
-    followUp: "How?",
-  });
-  click("Review answer");
-  await screen.findByText(/Give detail/);
-  click(/Next question/);
-  expect(screen.getByText("Second")).toBeTruthy();
-  click("Skill roadmap");
-  studioRequest.mockResolvedValueOnce({
-    weeks: Array.from({ length: 4 }, (_, i) => ({
-      skill: "CSS",
-      practice: "Practice",
-      milestone: "Complete " + i,
-      evidence: "CSS missing",
-    })),
-  });
-  click("Create roadmap");
-  await screen.findByText("Complete 0");
-  fireEvent.click(screen.getByLabelText("Complete 0"));
-  expect(screen.getByText(/1 of 4/)).toBeTruthy();
-  click("Cover letter");
-  expect(screen.getByDisplayValue("Hello team")).toBeTruthy();
+it("parses and polishes editable sections", () => {
+  const r = organize(sample);
+  expect(r.name).toBe("Maya Shah");
+  expect(r.fields.skills).toContain("SQL");
+  expect(polish("skills", "React, React, CSS")).toBe("React · CSS");
+  expect(asText({ ...fresh().resume, ...r })).toContain("B.Tech");
+  expect(
+    organize("Student.\nBuilt tools.\nSkills Python").fields.projects,
+  ).toBe("Built tools.");
+});
+it("scores interview evidence and fits a role from local training examples", () => {
+  expect(Object.keys(bank).length).toBe(10);
+  expect(
+    evaluate("When our team had to get faster I built an app and saved 5 hours")
+      .score,
+  ).toBe(100);
+  expect(recommend("JS React CSS accessibility")[0].name).toBe(
+    "Frontend developer",
+  );
+  expect(recommend("")).toEqual([]);
+});
+it("rejects unsafe portfolio links and malformed version imports", () => {
+  expect(safeLink("javascript:alert(1)")).toBe("");
+  expect(safeLink("https://example.com")).toContain("example.com");
+  const d = fresh();
+  d.resume.order = Object.keys(labels).map(() => "skills");
+  expect(schema.safeParse(d).success).toBe(false);
+});
+it("round-trips an encrypted workspace and rejects an unrelated code", async () => {
+  const code = createCode(),
+    { token, key } = await unlock(code);
+  expect(token).not.toBe(code);
+  const data = { ...fresh(), bio: sample };
+  const payload = await seal(key, data);
+  expect(payload).not.toContain("Maya");
+  expect(await openVault(key, payload)).toEqual(data);
+  await expect(
+    openVault((await unlock(createCode())).key, payload),
+  ).rejects.toThrow();
+  await expect(seal(key, { oversize: "x".repeat(310000) })).rejects.toThrow();
 });

@@ -1,0 +1,15 @@
+{
+  "name": "CareerLens • Career workspace",
+  "short_name": "CareerLens",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f8f8",
+  "theme_color": "#073b36",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

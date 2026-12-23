@@ -1,507 +1,514 @@
-import { useState } from "react";
-import { studioRequest } from "../api";
-import { Sparkles, Printer, Undo2, ArrowRight } from "lucide-react";
-import "./studio.css";
+import { useEffect, useRef, useState, useMemo } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
+  Undo2,
+  Redo2,
+  Download,
+  Printer,
+  History,
+  ScanLine,
+} from "lucide-react";
+import { Upload } from "../Analyzer";
+import { assess, organize, asText, polish, labels } from "../intelligence";
+import { templates, safeLink, sample } from "../state";
+import { save, exportDocx } from "../files";
 
-const labels = {
-  summary: "Profile",
-  experience: "Experience",
-  projects: "Projects",
-  education: "Education",
-  skills: "Skills",
-};
-const empty = Object.fromEntries(Object.keys(labels).map((k) => [k, ""]));
-const tabs = [
-  "Resume builder",
-  "Cover letter",
-  "Mock interview",
-  "Skill roadmap",
-];
-const hints = {
-  summary: "Your focus, experience and goals",
-  experience: "Role · Organization · Dates\n• What did you deliver?",
-  projects: "Project name and your contribution",
-  education: "Degree, school and graduation date",
-  skills: "Tools, languages and methods",
-};
-const initial = {
-  letter: "",
-  questions: [],
-  answers: [],
-  reviews: [],
-  weeks: [],
-  done: [],
-  changes: null,
-};
-
-function Paper({ draft, name, contact, theme, letter }) {
+function Paper({ resume }) {
+  const {
+    font,
+    margin,
+    size,
+    spacing,
+    template,
+    color,
+    order,
+    name,
+    contact,
+    fields,
+    link,
+  } = resume;
+  const [qr, set] = useState("");
+  const url = safeLink(link);
+  useEffect(() => {
+    let valid = true;
+    set("");
+    if (url)
+      import("qrcode")
+        .then((m) => m.default.toDataURL(url, { width: 120, margin: 1 }))
+        .then((src) => {
+          if (valid) set(src);
+        })
+        .catch(() => {});
+    return () => {
+      valid = false;
+    };
+  }, [url]);
   return (
-    <article className={"paper " + theme} aria-label="Live preview">
-      {name && <h2>{name}</h2>}
-      {contact && <p className="contact">{contact}</p>}
-      {letter ? (
-        <p className="letterCopy">{letter}</p>
-      ) : (
-        Object.entries(labels).map(
-          ([key, label]) =>
-            draft[key] && (
-              <section key={key}>
-                <h3>{label}</h3>
-                <p>{draft[key]}</p>
-              </section>
-            ),
-        )
+    <article
+      className={"paper printable " + template}
+      aria-label="Live preview"
+      style={{
+        "--ink": color,
+        "--pad": margin + "px",
+        fontFamily: font,
+        fontSize: size,
+        lineHeight: spacing,
+      }}
+    >
+      <div className="mast">
+        {qr && <img src={qr} width="74" height="74" alt="Portfolio QR code" />}
+        <h2>{name || "Your name"}</h2>
+        <p>{contact}</p>
+        {url && <a href={url}>{link}</a>}
+      </div>
+      {order
+        .filter((k) => fields[k].trim())
+        .map((k) => (
+          <section key={k}>
+            <h3>{labels[k]}</h3>
+            <p>{fields[k]}</p>
+          </section>
+        ))}
+      {!Object.values(fields).some(Boolean) && (
+        <p className="noPrint">
+          Start typing or import a resume to fill this preview.
+        </p>
       )}
     </article>
   );
 }
-
-export default function Studio({
-  source = "",
-  job = "",
-  onAnalyze,
-  page,
-  navigate,
-}) {
-  const [localTab, setLocalTab] = useState(0);
-  const tab = page ?? localTab,
-    setTab = navigate ?? setLocalTab;
-  const [name, setName] = useState(""),
-    [contact, setContact] = useState("");
-  const [theme, setTheme] = useState("classic");
-  const [notes, setNotes] = useState(""),
-    [role, setRole] = useState("");
-  const [draft, setDraft] = useState(empty),
-    [undo, setUndo] = useState(null);
-  const [out, setOut] = useState(initial),
-    [pending, setPending] = useState(""),
-    [error, setError] = useState("");
-  const [index, setIndex] = useState(0);
-  const hasDraft = Object.values(draft).some((v) => v.trim());
-  const patch = (values) => setOut((old) => ({ ...old, ...values }));
-  function replace(next, remember = true) {
-    if (remember) setUndo(draft);
-    else setUndo(null);
-    setDraft(next);
-    setOut(initial);
-    setIndex(0);
-    setError("");
+export default function Studio({ data, patch, review, source }) {
+  const r = data.resume,
+    { fields, order } = r;
+  const [undo, back] = useState([]),
+    [redo, forward] = useState([]),
+    [changes, suggest] = useState(null);
+  const [drag, grab] = useState(null),
+    [message, say] = useState(""),
+    [pending, busy] = useState(false);
+  const text = asText(r),
+    score = useMemo(
+      () => assess(text, [data.target]).score,
+      [text, data.target],
+    );
+  function edit(values) {
+    back([...undo, r].slice(-50));
+    forward([]);
+    patch({ resume: { ...r, ...values } });
+    suggest(null);
+    say("");
   }
-  function updateRole(value) {
-    setRole(value);
-    setError("");
-    setOut(initial);
-    setIndex(0);
+  function travel(dir) {
+    const prev = dir ? redo : undo;
+    if (!prev.length) return;
+    patch({ resume: prev.at(-1) });
+    back(dir ? [...undo, r] : undo.slice(0, -1));
+    forward(dir ? redo.slice(0, -1) : [...redo, r]);
+    suggest(null);
   }
-  async function ask(action) {
-    if (pending) return;
-    setError("");
-    setPending(action);
-    try {
-      const response = await studioRequest({
-        action,
-        draft,
-        role,
-        ...(action === "build" ? { notes } : {}),
-        ...(action === "review"
-          ? { question: out.questions[index], answer: out.answers[index] }
-          : {}),
-      });
-      const data = response;
-      if (action === "build") {
-        replace(
-          Object.fromEntries(
-            Object.keys(labels).map((k) => [k, data[k] || ""]),
-          ),
-        );
-      }
-      if (action === "improve") patch({ changes: data.changes });
-      if (action === "letter")
-        patch({
-          letter: data.letter + (name.trim() ? "\n" + name.trim() : ""),
-        });
-      if (action === "questions") {
-        setIndex(0);
-        patch({
-          questions: data.questions,
-          answers: [],
-          reviews: [],
-        });
-      }
-      if (action === "review") {
-        const reviews = [...out.reviews];
-        reviews[index] = data;
-        patch({ reviews });
-      }
-      if (action === "roadmap") patch({ weeks: data.weeks, done: [] });
-    } catch (e) {
-      setError({ tab, message: e.message });
-    } finally {
-      setPending("");
+  function move(from, to) {
+    if (!order.includes(from) || to < 0 || to >= order.length) return;
+    const next = order.filter((k) => k !== from);
+    next.splice(to, 0, from);
+    edit({ order: next });
+  }
+  function importText(content, notes = false) {
+    const parsed = organize(
+      notes
+        ? content.replace(
+            /(?<=[.!?])\s+(?=(?:built|created|projects?|skills|education|experience|developed|designed)\b)/gi,
+            "\n",
+          )
+        : content,
+    );
+    if (notes) {
+      parsed.name = parsed.name || r.name;
+      parsed.contact = parsed.contact || r.contact;
     }
+    if (
+      (Object.values(fields).some(Boolean) || r.name || r.contact) &&
+      !confirm("Replace your draft? You can undo this change.")
+    )
+      return;
+    edit(parsed);
+    say("Imported. Check names, headings and section placement.");
   }
-  function apply(change) {
-    const remaining = out.changes.filter((c) => c !== change);
-    replace({ ...draft, [change.section]: change.suggested });
-    patch({
-      changes: remaining,
-    });
-  }
-  const button = (action, label, disabled = false) => (
-    <button
-      className="primary"
-      disabled={disabled || !!pending}
-      onClick={() => ask(action)}
-    >
-      <Sparkles size={15} />
-      {pending === action ? "Working…" : label}
-    </button>
-  );
-  const print = (
-    <button
-      disabled={tab === 0 ? !hasDraft : !out.letter.trim()}
-      onClick={() => window.print()}
-    >
-      <Printer size={15} /> Print / Save PDF
-    </button>
-  );
-  const feedback = out.reviews[index];
+  const field = (key, value) => edit({ fields: { ...fields, [key]: value } });
+  const input = (k, maxLength = 600) => ({
+    value: r[k],
+    maxLength,
+    onChange: (e) => edit({ [k]: e.target.value }),
+  });
+  const valid = !!text.trim();
   return (
-    <div className="studio">
-      <div className="screen">
-        <div className="eyebrow text-blue-700">Career studio</div>
-        <h1>{tabs[tab]}</h1>
-        <div className="tools studio-tabs">
-          {tabs.map((label, i) => (
-            <button
-              key={label}
-              aria-pressed={tab === i}
-              disabled={!!pending}
-              onClick={() => {
-                setTab(i);
-                setError("");
-              }}
-            >
-              {label}
-            </button>
-          ))}
+    <div className="flow">
+      <div className="bar toolbar" id="editor-start">
+        <button
+          className="jump"
+          onClick={() => document.querySelector(".preview").scrollIntoView()}
+        >
+          Preview · {score}/100
+        </button>
+        <div className="row">
+          <button disabled={!undo.length} onClick={() => travel(false)}>
+            <Undo2 />
+            Undo
+          </button>
+          <button disabled={!redo.length} onClick={() => travel(true)}>
+            <Redo2 />
+            Redo
+          </button>
+          <button
+            disabled={!valid}
+            onClick={() => {
+              patch({
+                versions: [
+                  { date: new Date().toLocaleString(), resume: r },
+                  ...data.versions,
+                ].slice(0, 10),
+              });
+              say("Version saved. The latest ten are kept.");
+            }}
+          >
+            <History />
+            Save version
+          </button>
         </div>
-        <p className="note">
-          Drafts stay in this tab until refresh. Our server uses templates and
-          text checks. Review the details before sharing.
-        </p>
+        <div className="row">
+          <button
+            disabled={!valid}
+            onClick={() =>
+              save(
+                "Resume.docx",
+                exportDocx(text, Object.values(labels)),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              )
+            }
+          >
+            <Download />
+            DOCX
+          </button>
+          <button disabled={!valid} onClick={() => window.print()}>
+            <Printer />
+            Print / PDF
+          </button>
+          <button
+            className="primary"
+            disabled={!valid}
+            onClick={() => review(text, data.target)}
+          >
+            <ScanLine />
+            Open in analyzer
+          </button>
+        </div>
       </div>
-      <fieldset disabled={!!pending} className="min-w-0">
-        <div className="panel screen">
-          <label>
-            Target role or job description{" "}
-            {tab === 0 || tab === 2 ? "(optional)" : ""}
-            <textarea
-              rows={2}
-              maxLength={8000}
-              value={role}
-              placeholder="Example: React developer with TypeScript and accessibility experience"
-              onChange={(e) => updateRole(e.target.value)}
-            />
-          </label>
-          {job && job !== role && (
-            <button onClick={() => updateRole(job.slice(0, 8000))}>
-              Use first role from Overview
-            </button>
-          )}
-          <p className="note">
-            Changing the role or draft clears dependent suggestions, letters and
-            practice results.
-          </p>
-        </div>
-        {error?.tab === tab && (
-          <p role="alert" className="screen my-3 text-red-700">
-            {error.message}
-          </p>
-        )}
-        {tab !== 0 && !hasDraft ? (
-          <div className="panel">
-            <p>Start with your resume so this tool can use your experience.</p>
-            <button onClick={() => setTab(0)}>
-              Open builder <ArrowRight size={14} />
-            </button>
-          </div>
-        ) : null}
-        {tab === 0 && (
-          <div className="split">
-            <div className="panel screen">
-              <div className="row">
-                <h2>Build from notes</h2>
-                {undo && (
-                  <button onClick={() => replace(undo, false)}>
-                    <Undo2 size={14} /> Undo
-                  </button>
-                )}
-              </div>
-              <textarea
-                aria-label="Resume notes"
-                rows={4}
-                maxLength={16000}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Paste your resume or describe your education, work, projects and skills."
+      {message && (
+        <p role="status" className="tip">
+          {message}
+        </p>
+      )}
+      <div className="split builder">
+        <div className="flow">
+          <details className="panel">
+            <summary>Import or build from notes</summary>
+            <div className="flow">
+              <Upload
+                title="Import a resume"
+                busy={busy}
+                onFile={(t) => importText(t)}
               />
-              <div className="tools">
-                {source && (
+              <div className="row">
+                <button disabled={pending} onClick={() => importText(sample)}>
+                  Use sample
+                </button>
+                {source.text && (
                   <button
-                    disabled={source.length > 16000}
-                    onClick={() => setNotes(source)}
+                    disabled={pending}
+                    onClick={() => importText(source.text)}
                   >
-                    Use Overview text
+                    Use analyzer text
                   </button>
                 )}
-                {button(
-                  "build",
-                  hasDraft ? "Rebuild draft" : "Build draft",
-                  !notes.trim(),
-                )}
               </div>
-              <h2>Personal details</h2>
               <label>
-                Full name
-                <input
-                  maxLength={120}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                Resume notes
+                <textarea
+                  rows={4}
+                  value={data.notes}
+                  maxLength={16000}
+                  onChange={(e) => patch({ notes: e.target.value })}
+                  placeholder="Use headings such as Skills and Projects, or start each project with Built…"
                 />
               </label>
-              <label>
-                Contact and links
-                <input
-                  maxLength={400}
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  placeholder="Email · Phone · Portfolio"
-                />
-              </label>
-              {Object.entries(labels).map(([k, label]) => (
-                <label key={k}>
-                  {label}
-                  <textarea
-                    rows={k === "experience" ? 5 : 3}
-                    maxLength={6000}
-                    value={draft[k]}
-                    placeholder={hints[k]}
-                    onChange={(e) =>
-                      replace({ ...draft, [k]: e.target.value }, false)
-                    }
+              <button
+                disabled={pending || !data.notes.trim()}
+                onClick={() => importText(data.notes, true)}
+              >
+                Build draft
+              </button>
+            </div>
+          </details>
+          <details className="panel">
+            <summary>Templates & typography · {r.template}</summary>
+            <div className="flow">
+              <div className="styles">
+                {templates.map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={r.template === t}
+                    onClick={() => edit({ template: t })}
+                  >
+                    <span
+                      className={"swatch " + t}
+                      aria-hidden="true"
+                      style={{ "--ink": r.color }}
+                    >
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="split">
+                <label>
+                  Font
+                  <select {...input("font")}>
+                    {["Arial", "Georgia", "Verdana", "Courier New"].map((f) => (
+                      <option key={f}>{f}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Accent
+                  <input type="color" {...input("color")} />
+                </label>
+              </div>
+              {[
+                ["size", "Text size", 10, 18, 1],
+                ["spacing", "Line height", 1, 2, 0.1],
+                ["margin", "Margins", 12, 64, 2],
+              ].map(([key, title, min, max, step]) => (
+                <label key={key}>
+                  {title} · {r[key]}
+                  <input
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={r[key]}
+                    onChange={(e) => edit({ [key]: Number(e.target.value) })}
                   />
                 </label>
               ))}
+              <button
+                onClick={() =>
+                  edit({
+                    margin: 16,
+                    size: 11,
+                    spacing: 1.2,
+                    template: "Compact",
+                  })
+                }
+              >
+                Compact for one page
+              </button>
+              <small>
+                Check pagination in Print / PDF. Long resumes may span multiple
+                pages.
+              </small>
             </div>
-            <div className="preview">
-              <div className="tools screen">
-                <select
-                  aria-label="Resume template"
-                  value={theme}
-                  onChange={(e) => setTheme(e.target.value)}
-                >
-                  <option value="classic">Classic</option>
-                  <option value="modern">Modern</option>
-                  <option value="minimal">Minimal</option>
-                </select>
-                {print}
-              </div>
-              <Paper {...{ draft, name, contact, theme }} />
-              <div className="tools screen">
-                {button("improve", "Suggest edits", !hasDraft)}
-                <button
-                  disabled={!hasDraft}
-                  onClick={() =>
-                    onAnalyze(
-                      [
-                        name,
-                        contact,
-                        ...Object.keys(labels)
-                          .filter((k) => draft[k])
-                          .map((k) => labels[k] + "\n" + draft[k]),
-                      ]
-                        .filter(Boolean)
-                        .join("\n\n"),
-                      role,
-                    )
-                  }
-                >
-                  Open in analyzer
-                </button>
-              </div>
-              {out.changes?.length === 0 && (
-                <p className="note screen">No pending edits.</p>
-              )}
-              {out.changes?.map((c) => (
-                <div className="panel screen" key={c.section}>
-                  <h2>{labels[c.section]}</h2>
-                  <p>{c.reason}</p>
-                  <p className="whitespace-pre-line text-blue-900">
-                    {c.suggested}
+          </details>
+          <details className="panel">
+            <summary>Versions · {data.versions.length} / 10</summary>
+            {!data.versions.length && (
+              <p>Save a version to compare or restore it later.</p>
+            )}
+            {data.versions.map((v, i) => (
+              <div className="item flow" key={i}>
+                <b>
+                  {v.date} · {v.resume.name || v.resume.template}
+                </b>
+                <details>
+                  <summary>Compare with current</summary>
+                  <p>
+                    Then {assess(asText(v.resume), [data.target]).score} / Now{" "}
+                    {score}
                   </p>
-                  <div className="tools">
-                    <button className="primary" onClick={() => apply(c)}>
+                  {order
+                    .filter((k) => v.resume.fields[k] !== fields[k])
+                    .map((k) => (
+                      <div key={k}>
+                        <b>{labels[k]}</b>
+                        <p>Then · {v.resume.fields[k]}</p>
+                        <p>Now · {fields[k]}</p>
+                      </div>
+                    ))}
+                </details>
+                <div className="row">
+                  <button onClick={() => edit(v.resume)}>Restore</button>
+                  <button
+                    onClick={() => {
+                      if (confirm("Remove this version?"))
+                        patch({
+                          versions: data.versions.filter((_, j) => i !== j),
+                        });
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+          </details>
+          <section className="panel flow">
+            <h2>Personal details</h2>
+            <label>
+              Full name
+              <input {...input("name", 100)} />
+            </label>
+            <label>
+              Contact details
+              <input
+                {...input("contact", 60000)}
+                placeholder="Email · phone · city"
+              />
+            </label>
+            <label>
+              Portfolio URL for QR code
+              <input type="url" {...input("link")} placeholder="https://…" />
+            </label>
+            {r.link && !safeLink(r.link) && (
+              <small>Use a complete HTTP or HTTPS link.</small>
+            )}
+            <label>
+              Target role or job description
+              <textarea
+                maxLength={12000}
+                value={data.target}
+                onChange={(e) => patch({ target: e.target.value })}
+              />
+            </label>
+          </section>
+          <section className="panel flow">
+            <div className="bar">
+              <h2>Sections</h2>
+              <button
+                onClick={() =>
+                  suggest(
+                    order
+                      .map((key) => ({ key, text: polish(key, fields[key]) }))
+                      .filter((v) => v.text !== fields[v.key]),
+                  )
+                }
+              >
+                Suggest edits
+              </button>
+            </div>
+            {changes &&
+              (!changes.length ? (
+                <p>Formatting looks consistent.</p>
+              ) : (
+                changes.map((c) => (
+                  <div className="item" key={c.key}>
+                    <b>{labels[c.key]}</b>
+                    <p className="pre">{c.text}</p>
+                    <button
+                      onClick={() => {
+                        field(c.key, c.text);
+                        suggest(changes.filter((x) => x !== c));
+                      }}
+                    >
                       Apply edit
                     </button>
-                    <button
-                      onClick={() =>
-                        patch({ changes: out.changes.filter((x) => x !== c) })
-                      }
-                    >
-                      Dismiss
-                    </button>
                   </div>
-                </div>
+                ))
               ))}
-            </div>
-          </div>
-        )}
-        {hasDraft && tab === 1 && (
-          <div className="split">
-            <div className="panel screen">
-              <h2>Personalize your letter</h2>
-              <p>
-                Include the company and position in the target description
-                above.
-              </p>
-              {button(
-                "letter",
-                out.letter ? "Regenerate letter" : "Draft letter",
-                !role.trim(),
-              )}
-              <label>
-                Letter text
-                <textarea
-                  rows={16}
-                  maxLength={5500}
-                  value={out.letter}
-                  onChange={(e) => patch({ letter: e.target.value })}
-                />
-              </label>
-              {print}
-            </div>
-            {out.letter && (
-              <Paper {...{ draft, name, contact, theme }} letter={out.letter} />
-            )}
-          </div>
-        )}
-        {hasDraft && tab === 2 && (
-          <div className="panel">
-            <div className="row">
-              <h2>Three practice questions</h2>
-              {button(
-                "questions",
-                out.questions.length ? "Restart interview" : "Start interview",
-              )}
-            </div>
-            {out.questions.length > 0 && (
-              <>
-                <div className="tools">
-                  {out.questions.map((q, i) => (
-                    <button
-                      key={i}
-                      aria-pressed={index === i}
-                      onClick={() => setIndex(i)}
+            <small>
+              Drag the grip or use arrows to reorder. Empty sections stay
+              hidden.
+            </small>
+            {order.map((key, i) => (
+              <div
+                key={key}
+                className={"sectionEdit " + (drag === key ? "moving" : "")}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  move(drag, i);
+                  grab(null);
+                }}
+              >
+                <div className="bar">
+                  <label htmlFor={key}>
+                    <span
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData("text/plain", key);
+                        grab(key);
+                      }}
+                      onDragEnd={() => grab(null)}
                     >
-                      Question {i + 1} {out.reviews[i] ? "✓" : ""}
+                      <GripVertical />
+                    </span>
+                    {labels[key]}
+                  </label>
+                  <div className="row">
+                    <button
+                      className="ghost"
+                      aria-label={"Move " + labels[key] + " up"}
+                      disabled={!i}
+                      onClick={() => move(key, i - 1)}
+                    >
+                      <ArrowUp />
                     </button>
-                  ))}
-                </div>
-                <h2>{out.questions[index]}</h2>
-                <label>
-                  Your answer
-                  <textarea
-                    rows={6}
-                    maxLength={4000}
-                    value={out.answers[index] || ""}
-                    onChange={(e) => {
-                      const answers = [...out.answers],
-                        reviews = [...out.reviews];
-                      answers[index] = e.target.value;
-                      reviews[index] = null;
-                      patch({ answers, reviews });
-                    }}
-                  />
-                </label>
-                {button("review", "Review answer", !out.answers[index]?.trim())}
-                {feedback && (
-                  <div className="space-y-3">
-                    <p>
-                      <strong>What worked</strong> · {feedback.strength}
-                    </p>
-                    <p>
-                      <strong>Try next</strong> · {feedback.improvement}
-                    </p>
-                    <p>
-                      <strong>Follow-up</strong> · {feedback.followUp}
-                    </p>
-                    {index < 2 && (
-                      <button onClick={() => setIndex(index + 1)}>
-                        Next question →
-                      </button>
-                    )}
+                    <button
+                      className="ghost"
+                      aria-label={"Move " + labels[key] + " down"}
+                      disabled={i === order.length - 1}
+                      onClick={() => move(key, i + 1)}
+                    >
+                      <ArrowDown />
+                    </button>
                   </div>
-                )}
-                {out.reviews.filter(Boolean).length === 3 && (
-                  <p role="status">
-                    Interview complete. Revisit each question to refine your
-                    answers.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        {hasDraft && tab === 3 && (
-          <div className="panel">
-            <div className="row">
-              <h2>Four weeks of practice</h2>
-              {button(
-                "roadmap",
-                out.weeks.length ? "Rebuild plan" : "Create roadmap",
-                !role.trim(),
-              )}
-            </div>
-            {!role.trim() && (
-              <p>
-                Enter a target role to compare its requirements with your draft.
-              </p>
-            )}
-            {out.weeks.length > 0 && (
-              <>
-                <p>{out.done.length} of 4 milestones complete</p>
-                <progress className="w-full" value={out.done.length} max={4} />
-              </>
-            )}
-            {out.weeks.map((w, i) => (
-              <section key={i} className="border-t pt-4 space-y-2">
-                <h2>
-                  Week {i + 1} · {w.skill}
-                </h2>
-                <p>{w.evidence}</p>
-                <p>
-                  <strong>Practice</strong> · {w.practice}
-                </p>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={out.done.includes(i)}
-                    onChange={(e) =>
-                      patch({
-                        done: e.target.checked
-                          ? [...out.done, i]
-                          : out.done.filter((n) => n !== i),
-                      })
-                    }
-                  />{" "}
-                  {w.milestone}
-                </label>
-              </section>
+                </div>
+                <textarea
+                  id={key}
+                  value={fields[key]}
+                  rows={key === "experience" ? 5 : 3}
+                  maxLength={60000}
+                  onChange={(e) => field(key, e.target.value)}
+                  placeholder={
+                    key === "skills"
+                      ? "Separate skills with commas"
+                      : "Add " + labels[key].toLowerCase() + "…"
+                  }
+                />
+              </div>
             ))}
+          </section>
+        </div>
+        <div className="preview">
+          <div className="bar">
+            <h2>Live preview</h2>
+            <button
+              className="jump"
+              onClick={() =>
+                document.getElementById("editor-start").scrollIntoView()
+              }
+            >
+              Edit
+            </button>
+            <span className="pill" aria-live="polite">
+              Readiness {score}/100
+            </span>
           </div>
-        )}
-      </fieldset>
+          <Paper resume={r} />
+        </div>
+      </div>
     </div>
   );
 }

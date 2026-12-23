@@ -19,5 +19,7 @@ jobs:
       - run: npm --prefix server test
       - run: npm --prefix client test
       - run: npm run build
+      - run: cd client && npx playwright install --with-deps chromium
+      - run: npm --prefix client run test:e2e
       - run: npm --prefix server audit --audit-level=high
       - run: npm --prefix client audit --audit-level=high
