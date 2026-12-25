@@ -72,9 +72,15 @@ const token = () =>
   ["OpenRouter", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
     .map((k) => process.env[k]?.trim())
     .find((v) => v?.startsWith("sk-or-"));
+const freeModels = [
+  "google/gemma-4-26b-a4b-it:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "liquid/lfm-3-1.7b:free",
+  "openrouter/free",
+];
 export function buildRequest({ mode, question, language, context, history }) {
   return {
-    model: "openrouter/free",
+    models: freeModels,
     provider: {
       max_price: { prompt: 0, completion: 0 },
       data_collection: "deny",
@@ -142,7 +148,7 @@ export async function* parseReply(body) {
 }
 const chat = Router();
 chat.get("/status", (_, res) =>
-  res.json({ configured: !!token(), model: "openrouter/free", dailyLimit: 40 }),
+  res.json({ configured: !!token(), model: freeModels[0], dailyLimit: 40 }),
 );
 chat.post(
   "/",
@@ -192,6 +198,7 @@ chat.post(
     } catch (err) {
       if (res.destroyed) return;
       if (res.headersSent) return res.end('{"error":"Incomplete reply"}\n');
+      if (controller.signal.aborted) throw fail(504, "Free model timed out.");
       throw err.publicStatus
         ? err
         : fail(503, "Free assistant unavailable. Try again later.");

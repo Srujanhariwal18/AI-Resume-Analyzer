@@ -331,7 +331,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
     process.env.OpenRouter = "sk-or-test-alias";
     await api.get("/api/chat/status").expect(200, {
       configured: true,
-      model: "openrouter/free",
+      model: "google/gemma-4-26b-a4b-it:free",
       dailyLimit: 40,
     });
     await api
@@ -346,7 +346,13 @@ test("career assistant enforces consent, free-only routing and streamed output",
       assert.equal(options.headers.Authorization, "Bearer sk-or-test-alias");
       assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
       const body = JSON.parse(options.body);
-      assert.equal(body.model, "openrouter/free");
+      assert.equal(body.model, undefined);
+      assert.ok(
+        body.models.length > 1 &&
+          body.models.every(
+            (m) => m.endsWith(":free") || m === "openrouter/free",
+          ),
+      );
       assert.equal(body.provider.max_price.completion, 0);
       assert.equal(body.provider.max_price.prompt, 0);
       assert.equal(body.provider.data_collection, "deny");
