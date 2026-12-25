@@ -329,13 +329,11 @@ test("career assistant enforces consent, free-only routing and streamed output",
     delete process.env.OpenRouter;
     await api.post("/api/chat").send(payload).expect(503);
     process.env.OpenRouter = "sk-or-test-alias";
-    await api
-      .get("/api/chat/status")
-      .expect(200, {
-        configured: true,
-        model: "openrouter/free",
-        dailyLimit: 40,
-      });
+    await api.get("/api/chat/status").expect(200, {
+      configured: true,
+      model: "openrouter/free",
+      dailyLimit: 40,
+    });
     await api
       .post("/api/chat")
       .send({ ...payload, model: "custom" })
@@ -374,5 +372,20 @@ test("career assistant enforces consent, free-only routing and streamed output",
     else delete process.env.OpenRouter;
     if (key) process.env.OPENROUTER_API_KEY = key;
     else delete process.env.OPENROUTER_API_KEY;
+  }
+});
+
+test("assistant rejects incomplete responses instead of accepting partial drafts", async () => {
+  const { parseReply } = await import("./chat.js");
+  for (const reason of ["length", "content_filter", "error"]) {
+    const packet = {
+      choices: [{ delta: { content: "Partial" }, finish_reason: reason }],
+    };
+    const stream = new Response(
+      "data: " + JSON.stringify(packet) + "\n\ndata: [DONE]\n\n",
+    );
+    await assert.rejects(async () => {
+      for await (const chunk of parseReply(stream.body)) void chunk;
+    });
   }
 });
