@@ -24,7 +24,7 @@ test("assistant requires review, filters private details, handles all tasks and 
   await p.goto("/#home");
   await click(p, "Try a sample");
   await click(p, "Edit in builder");
-  await click(p, "Open CareerLens AI");
+  await click(p, "Ask AI");
   const dialog = p.getByRole("dialog", { name: "CareerLens AI" });
   await dialog.getByText(/Add context/).click();
   await click(dialog, "Builder");
@@ -51,7 +51,7 @@ test("assistant requires review, filters private details, handles all tasks and 
   await expect(p.locator(".paper")).toContainText(
     "Built a planner for students.",
   );
-  await click(p, "Open CareerLens AI");
+  await click(p, "Ask AI");
   for (const mode of modes.filter((m) => m !== "summary")) {
     await dialog.getByLabel("Assistant task").selectOption(mode);
     await dialog.getByLabel("Ask CareerLens").fill("Help me with " + mode);
@@ -76,7 +76,7 @@ test("assistant accessibility and responsive fallback", async ({ page: p }) => {
   await p.goto("/");
   for (const width of [1280, 360]) {
     await p.setViewportSize({ width, height: 780 });
-    await click(p, "Open CareerLens AI");
+    await click(p, "Ask AI");
     const chat = p.locator("dialog.assistant");
     await expect(chat).toBeVisible();
     expect(
@@ -93,7 +93,7 @@ test("assistant accessibility and responsive fallback", async ({ page: p }) => {
     await click(chat, "Close assistant");
     if (width === 1280) await click(p, "Dark mode");
   }
-  await click(p, "Open CareerLens AI");
+  await click(p, "Ask AI");
   await click(p, "ATS review");
   await click(p, "Review message");
   await click(p, "Send to OpenRouter");
@@ -101,6 +101,36 @@ test("assistant accessibility and responsive fallback", async ({ page: p }) => {
   await click(p, "Close assistant");
   await expect(button(p, "Storage settings. Saved on device")).toBeVisible();
   await p.reload();
-  await click(p, "Open CareerLens AI");
+  await click(p, "Ask AI");
   await expect(p.getByText(/Free request limit reached/)).toBeVisible();
+});
+
+test("confirmed tracker action and local-only suggestions", async ({
+  page: p,
+}) => {
+  let requests = 0;
+  await p.route("**/api/chat", (r) => {
+    requests++;
+    return r.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({ text: "Dear hiring team" }) +
+        "\n" +
+        JSON.stringify({ done: true }) +
+        "\n",
+    });
+  });
+  await p.goto("/");
+  await click(p, "Ask AI");
+  await click(p, "Local tip");
+  await expect(p.getByText(/On-device tip/)).toBeVisible();
+  expect(requests).toBe(0);
+  await p.getByLabel("Assistant task").selectOption("email");
+  await click(p, "Review message");
+  await click(p, "Send to OpenRouter");
+  await click(p, "Add to tracker");
+  await p.getByLabel("Company", { exact: true }).fill("Sample firm");
+  await click(p, "Confirm application");
+  await expect(p.getByText("Sample firm", { exact: true })).toBeVisible();
+  expect(requests).toBe(1);
 });

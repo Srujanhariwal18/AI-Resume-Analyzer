@@ -569,7 +569,7 @@ export default function App() {
         </main>
         {!open && (
           <button
-            aria-label="Open CareerLens AI"
+            aria-label="Ask AI"
             className="aiLaunch primary"
             onClick={() => setChat(true)}
           >
