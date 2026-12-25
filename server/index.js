@@ -1,3 +1,4 @@
+import chat from "./chat.js";
 import "dotenv/config";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -61,6 +62,7 @@ app.get(["/health", "/api/health"], async (_, res) => {
 app.use("/api", limit(90), express.json({ limit: "512kb" }));
 if (process.env.NODE_ENV === "test" && process.env.ACCOUNTS_ENABLED === "true")
   app.use("/api/auth", auth);
+app.use("/api/chat", chat);
 app.use("/api/sync", sync);
 app.use("/api", analysis);
 app.use((_, res) => res.status(404).json({ error: "Route not found." }));

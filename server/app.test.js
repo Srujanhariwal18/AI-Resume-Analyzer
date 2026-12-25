@@ -311,3 +311,56 @@ test("guest sync isolates snapshots, protects concurrent edits, expires and dele
   await send({ action: "remove", token }).expect(204);
   assert.equal(await Vault.countDocuments(), 0);
 });
+
+test("career assistant enforces consent, free-only routing and streamed output", async () => {
+  const payload = {
+    question: "How to practice?",
+    language: "Auto",
+    mode: "coach",
+    context: "",
+    history: [],
+    consent: true,
+  };
+  const old = global.fetch,
+    key = process.env.OPENROUTER_API_KEY;
+  try {
+    delete process.env.OPENROUTER_API_KEY;
+    await api.post("/api/chat").send(payload).expect(503);
+    process.env.OPENROUTER_API_KEY = "test-key";
+    await api
+      .post("/api/chat")
+      .send({ ...payload, model: "custom" })
+      .expect(400);
+    await api
+      .post("/api/chat")
+      .send({ ...payload, consent: false })
+      .expect(400);
+    global.fetch = async (url, options) => {
+      assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
+      const body = JSON.parse(options.body);
+      assert.equal(body.model, "openrouter/free");
+      assert.equal(body.provider.max_price.completion, 0);
+      assert.equal(body.provider.max_price.prompt, 0);
+      assert.equal(body.provider.data_collection, "deny");
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"Practice"}}]}\n\ndata: [DONE]\n\n',
+      );
+    };
+    const reply = await api
+      .post("/api/chat")
+      .set("X-Forwarded-For", "127.0.0.9")
+      .send(payload)
+      .expect(200);
+    assert.deepEqual(
+      reply.text
+        .trim()
+        .split("\n")
+        .map((x) => JSON.parse(x)),
+      [{ text: "Practice" }, { done: true }],
+    );
+  } finally {
+    global.fetch = old;
+    if (key) process.env.OPENROUTER_API_KEY = key;
+    else delete process.env.OPENROUTER_API_KEY;
+  }
+});
