@@ -49,7 +49,10 @@ export default function Settings({
     );
     try {
       const r = await sync(type, code, version, data);
-      if (type === "read" && !restore({ ...r.data, syncRef: r.syncRef })) {
+      if (
+        type === "read" &&
+        !restore({ ...r.data, chats: data.chats, syncRef: r.syncRef })
+      ) {
         set("Restore cancelled.");
         return;
       }

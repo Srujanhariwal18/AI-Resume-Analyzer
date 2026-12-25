@@ -53,7 +53,7 @@ export async function sync(action, code, version, data) {
   );
   const body = { action, token };
   if (action === "write") {
-    const { syncRef, ...snapshot } = data;
+    const { syncRef, chats, ...snapshot } = data;
     if (version !== 0 && syncRef?.id !== id)
       throw Error(
         "Restore this backup on this device first, or create a new code to save a separate copy.",

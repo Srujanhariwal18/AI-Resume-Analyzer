@@ -1429,3 +1429,34 @@ dialog::backdrop {
     display: none;
   }
 }
+
+.aiLaunch {
+  position: fixed;
+  bottom: 22px;
+  right: 24px;
+  z-index: 7;
+  border-radius: 99px;
+  box-shadow: 0 5px 18px #082f3633;
+  min-height: 50px;
+  padding: 0 20px;
+}
+main {
+  padding-bottom: 95px;
+}
+@media screen and (max-width: 760px) {
+  .aiLaunch {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    right: 14px;
+    width: 50px;
+    padding: 0;
+  }
+  .aiLaunch span {
+    display: none;
+  }
+}
+@media print {
+  .aiLaunch,
+  .assistant {
+    display: none !important;
+  }
+}

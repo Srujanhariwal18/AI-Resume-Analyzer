@@ -66,7 +66,12 @@ export const chatInput = z
     consent: z.literal(true),
   })
   .strict();
-const token = () => process.env.OPENROUTER_API_KEY?.trim();
+// Accept conventional server-side spellings only, never client-prefixed keys.
+const token = () =>
+  process.env.OPENROUTER_API_KEY?.trim() ||
+  ["OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
+    .map((k) => process.env[k]?.trim())
+    .find((v) => v?.startsWith("sk-or-"));
 export function buildRequest({ mode, question, language, context, history }) {
   return {
     model: "openrouter/free",

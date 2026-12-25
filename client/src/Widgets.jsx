@@ -10,6 +10,7 @@ export function Navigate({ pages, go, view }) {
   }
   useEffect(() => {
     function key(e) {
+      if (document.querySelector("dialog.assistant[open]")) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         open();

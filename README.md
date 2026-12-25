@@ -2,6 +2,14 @@
 
 [Open the workspace](https://ai-resume-analyzer-delta-six.vercel.app) and choose **Try a sample** for a complete review. The guest workspace runs in the browser. No account, model key or container is required.
 
+## CareerLens AI
+
+Open **Ask AI** on any page. Select a task and optionally attach text from the builder, analyzer, job description or career goal. Review the question, reference material and up to three previous exchanges before sending. Remove identifying details manually if needed. Only reviewed requests go to the API. The model sees the task instruction and language as well. AI suggestions can be wrong. Check each draft before applying it.
+
+Set `OPENROUTER_API_KEY` on the Render service and redeploy. Never put it in a Vite variable. Settings → Check AI configuration checks presence only. The server fixes the model to `openrouter/free`, sets zero input and output price caps, and requests providers that deny data collection. No paid fallback is configured. OpenRouter and the selected provider process requests under their own policies. The app limits requests to three per minute per IP, 15 daily attempts per IP and 40 daily across the deployment. Provider restrictions may be lower. Without an available free model, the UI labels local rule-based suggestions separately.
+
+Chats use the existing autosave preference. The latest five chats with up to twelve exchanges each are included in device storage and readable JSON exports. They are omitted from encrypted cloud backups. Confirmed edits to other workspace fields follow regular backup behavior. Unsent drafts and attachments clear on closing. Voice features require compatible installed on-device speech support.
+
 ## Using the workspace
 
 - **Resume analyzer** reads PDF, DOCX, TXT, PNG and JPEG up to 5 MiB. PDF.js extracts text from up to 20 pages. Tesseract reads English, Hindi or Kannada on image-only pages and images. Check the text before scoring. Multi-column, mixed scan/text, handwriting and complex layouts may need manual corrections. The input limit is 60,000 characters.

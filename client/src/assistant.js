@@ -1,0 +1,195 @@
+import {
+  assess,
+  asText,
+  organize,
+  profiles,
+  match,
+  labels,
+} from "./intelligence";
+import { BASE_URL } from "./api";
+import { behavior } from "./practice";
+
+export const tasks = {
+  coach: ["Career chat", "What should I focus on this week?", "hub"],
+  review: [
+    "ATS review",
+    "Find the three most important weaknesses in my resume. Show before and after examples.",
+    "analyze",
+  ],
+  resume: [
+    "Build a resume",
+    "Create a resume from my notes and attached experience. Ask for missing facts.",
+    "build",
+  ],
+  summary: [
+    "Professional summary",
+    "Draft a concise professional summary for my target role.",
+    "build",
+  ],
+  bullets: [
+    "Experience bullets",
+    "Rewrite my experience with stronger action verbs and verifiable outcomes.",
+    "build",
+  ],
+  projects: [
+    "Project descriptions",
+    "Improve my project descriptions using my actual contributions.",
+    "build",
+  ],
+  match: [
+    "Job match",
+    "Compare my resume to the job. Explain transferable skills and the gaps.",
+    "roadmap",
+  ],
+  letter: [
+    "Cover letter",
+    "Write a tailored cover letter for this job using evidence from my projects.",
+    "letter",
+  ],
+  interview: [
+    "Mock interview",
+    "Start a mock interview for my target role. Ask one question at a time.",
+    "interview",
+  ],
+  coding: [
+    "Coding & placement",
+    "Give me an interview coding challenge with progressive hints and test cases.",
+    "interview",
+  ],
+  careers: [
+    "Career paths",
+    "Compare two career paths that fit my skills.",
+    "hub",
+  ],
+  roadmap: [
+    "Learning plan",
+    "Build a 60-day learning plan to close my skill gaps.",
+    "roadmap",
+  ],
+  ideas: [
+    "Project ideas",
+    "Suggest three portfolio projects matched to my current skill level.",
+    "hub",
+  ],
+  linkedin: [
+    "LinkedIn profile",
+    "Draft my LinkedIn headline and About section.",
+    "portfolio",
+  ],
+  email: [
+    "Recruiter email",
+    "Draft a brief application email to a recruiter.",
+    "jobs",
+  ],
+  grammar: [
+    "Grammar check",
+    "Polish my writing and explain the edits.",
+    "build",
+  ],
+  negotiation: [
+    "Offer coaching",
+    "Help me compare my offers and prepare a negotiation script.",
+    "jobs",
+  ],
+};
+export const clean = (s) =>
+  s.replace(
+    /\S+@\S+|(?:https?:\/\/|www\.)\S+|\+?\d[\d ().-]{8,}\d|sk-or-[\w-]+|\b[a-f0-9]{64}\b/gi,
+    "[removed]",
+  );
+export function contextFor(data, source, kind) {
+  const resume = kind === "scan" ? organize(source.text) : data.resume;
+  if (kind === "job") return clean(data.target).slice(0, 5000);
+  if (kind === "goal") return data.track + " · " + (data.days || 30) + " days";
+  const fields = Object.entries(resume.fields)
+    .filter(([, v]) => v.trim())
+    .map(([k, v]) => labels[k] + "\n" + v)
+    .join("\n");
+  return clean(fields).slice(0, 5000);
+}
+export function offlineTip(data, mode) {
+  const text = asText(data.resume),
+    job = data.target || profiles[data.track].join(", ");
+  const r = assess(text, [job], data.level);
+  const gaps = match(text, job).gap.slice(0, 6);
+  if (mode === "interview")
+    return (
+      behavior[0] +
+      "\n\nDescribe the situation, your task, the action you took and the result. Use Interview prep to check your answer."
+    );
+  if (mode === "coding")
+    return "Given a list of numbers, return the indices of two that sum to a target. Try a lookup table. Test duplicate numbers and no matching pair.";
+  if (mode === "letter" || mode === "email")
+    return "Start with the role, mention one project that solves a similar problem, then ask for a conversation. Use Cover letter to draft from your saved experience.";
+  if (mode === "negotiation")
+    return "Compare base salary, variable pay, benefits and location costs over the same period. Ask which terms are flexible before naming a figure.";
+  if (["roadmap", "careers", "ideas"].includes(mode))
+    return (
+      "For " +
+      data.track +
+      ", practice " +
+      (gaps.join(", ") || "your strongest skill") +
+      " with a small project. Track your milestones under Skill roadmap."
+    );
+  if (!text.trim())
+    return "Start in Resume builder. Add your target role, skills and one project with a measurable result. The local analyzer can review the draft without sending it anywhere.";
+  return (
+    "Local builder review · " +
+    r.score +
+    "/100\n" +
+    r.breakdown
+      .filter((x) => x.points < x.max)
+      .slice(0, 3)
+      .map((x) => "- " + x.tip)
+      .join("\n") +
+    (gaps.length
+      ? "\nSkills to check against your experience · " + gaps.join(", ")
+      : "")
+  );
+}
+export async function ask(payload, signal, append) {
+  const response = await fetch(BASE_URL + "/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, consent: true }),
+    signal,
+    cache: "no-store",
+  });
+  if (
+    !response.ok ||
+    !response.headers.get("content-type")?.includes("application/x-ndjson")
+  ) {
+    if (
+      response.status === 503 &&
+      (await response.json().catch(() => null))?.error ===
+        "Cloud assistant is not configured."
+    )
+      throw Error(
+        "Free cloud chat isn’t configured yet. Local guidance follows.",
+      );
+    throw Error(
+      response.status === 429
+        ? "Free request limit reached. Try later."
+        : "The free service is unavailable.",
+    );
+  }
+  const reader = response.body.getReader(),
+    decoder = new TextDecoder();
+  let buffer = "",
+    answer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const rows = buffer.split("\n");
+    buffer = rows.pop();
+    for (const row of rows) {
+      const event = JSON.parse(row);
+      if (event.done && answer.trim()) return answer.trim();
+      if (typeof event.text !== "string") throw Error();
+      answer += event.text;
+      append(answer);
+    }
+  }
+  throw Error();
+}

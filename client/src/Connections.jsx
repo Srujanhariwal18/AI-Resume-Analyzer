@@ -3,6 +3,29 @@ import { BASE_URL } from "./api";
 export default function Connections() {
   const [note, set] = useState(""),
     [busy, wait] = useState(false);
+  async function checkAI() {
+    wait(true);
+    set("Checking AI configuration…");
+    try {
+      const r = await fetch(BASE_URL + "/chat/status", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(65000),
+      });
+      if (!r.ok) throw Error();
+      const info = await r.json();
+      set(
+        info.configured
+          ? "OpenRouter key detected · Free models only · Shared daily cap of " +
+              info.dailyLimit +
+              " attempts. Model availability can vary."
+          : "Cloud AI is not configured. Local suggestions remain available.",
+      );
+    } catch {
+      set("Could not check AI availability. Try later.");
+    } finally {
+      wait(false);
+    }
+  }
   async function check() {
     wait(true);
     set("Waiting for server…");
@@ -62,6 +85,9 @@ export default function Connections() {
   return (
     <section className="panel flow">
       <h2>Connection & offline files</h2>
+      <button disabled={busy} onClick={checkAI}>
+        Check AI configuration
+      </button>
       <button onClick={check} disabled={busy}>
         Check backup service
       </button>

@@ -1,0 +1,106 @@
+import { test, expect } from "@playwright/test";
+const button = (p, name) => p.getByRole("button", { name, exact: true });
+const click = (p, name) => button(p, name).click();
+test.use({ serviceWorkers: "block" });
+test("assistant requires review, filters private details, handles all tasks and applies edits only on confirmation", async ({
+  page: p,
+}) => {
+  const calls = [];
+  await p.route("**/api/chat", async (r) => {
+    const data = r.request().postDataJSON();
+    calls.push(data);
+    await r.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        [
+          { text: "Built " },
+          { text: "a planner for students." },
+          { done: true },
+        ]
+          .map((x) => JSON.stringify(x))
+          .join("\n") + "\n",
+    });
+  });
+  await p.goto("/#home");
+  await click(p, "Try a sample");
+  await click(p, "Edit in builder");
+  await click(p, "Open CareerLens AI");
+  const dialog = p.getByRole("dialog", { name: "CareerLens AI" });
+  await dialog.getByText(/Add context/).click();
+  await click(dialog, "Builder");
+  const modes = await dialog
+    .getByLabel("Assistant task")
+    .locator("option")
+    .evaluateAll((els) => els.map((e) => e.value));
+  expect(modes).toHaveLength(17);
+  await dialog.getByLabel("Assistant task").selectOption("summary");
+  await dialog
+    .getByLabel("Ask CareerLens")
+    .fill("Rewrite for user@example.org");
+  await click(dialog, "Review message");
+  expect(calls).toHaveLength(0);
+  await expect(dialog.getByLabel("Question to send")).toHaveValue(/removed/);
+  await click(dialog, "Send to OpenRouter");
+  await expect(dialog.getByText("Built a planner for students.")).toBeVisible();
+  expect(calls[0].context).toContain("React");
+  expect(JSON.stringify(calls)).not.toMatch(/Maya Shah|@example|9000000000/);
+  await click(dialog, "Review in editor");
+  await click(dialog, "Cancel changes");
+  await click(dialog, "Review in editor");
+  await click(dialog, "Apply and open editor");
+  await expect(p.locator(".paper")).toContainText(
+    "Built a planner for students.",
+  );
+  await click(p, "Open CareerLens AI");
+  for (const mode of modes.filter((m) => m !== "summary")) {
+    await dialog.getByLabel("Assistant task").selectOption(mode);
+    await dialog.getByLabel("Ask CareerLens").fill("Help me with " + mode);
+    await click(dialog, "Review message");
+    await click(dialog, "Send to OpenRouter");
+    await expect(button(dialog, "Regenerate reply")).toBeVisible();
+  }
+  expect(calls.length).toBe(modes.length);
+  expect(calls.at(-1).history.length).toBe(3);
+  await click(dialog, "New conversation");
+  await click(dialog, "Chat history");
+  await expect(button(dialog, "Export conversation")).toBeVisible();
+  const file = p.waitForEvent("download");
+  await click(dialog, "Export conversation");
+  expect((await file).suggestedFilename()).toBe("conversation.txt");
+  await p.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+test("assistant accessibility and responsive fallback", async ({ page: p }) => {
+  await p.addInitScript({ path: "node_modules/axe-core/axe.min.js" });
+  await p.route("**/api/chat", (r) => r.fulfill({ status: 429 }));
+  await p.goto("/");
+  for (const width of [1280, 360]) {
+    await p.setViewportSize({ width, height: 780 });
+    await click(p, "Open CareerLens AI");
+    const chat = p.locator("dialog.assistant");
+    await expect(chat).toBeVisible();
+    expect(
+      await chat.evaluate((d) => d.scrollWidth <= d.clientWidth),
+    ).toBeTruthy();
+    const issues = await p.evaluate(async () =>
+      (
+        await window.axe.run(document.querySelector("dialog.assistant"), {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
+        })
+      ).violations.map((v) => [v.id, v.nodes[0].target]),
+    );
+    expect(issues).toEqual([]);
+    await click(chat, "Close assistant");
+    if (width === 1280) await click(p, "Dark mode");
+  }
+  await click(p, "Open CareerLens AI");
+  await click(p, "ATS review");
+  await click(p, "Review message");
+  await click(p, "Send to OpenRouter");
+  await expect(p.getByText(/Free request limit reached/)).toBeVisible();
+  await click(p, "Close assistant");
+  await expect(button(p, "Storage settings. Saved on device")).toBeVisible();
+  await p.reload();
+  await click(p, "Open CareerLens AI");
+  await expect(p.getByText(/Free request limit reached/)).toBeVisible();
+});

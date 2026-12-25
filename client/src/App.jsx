@@ -8,6 +8,7 @@ import {
   Suspense,
 } from "react";
 import {
+  Sparkles,
   LayoutDashboard,
   ScanLine,
   FilePenLine,
@@ -39,6 +40,7 @@ import {
 import { device, subscribe, Locked } from "./device";
 import { fresh, schema, sample, sampleJob, today, stages } from "./state";
 import { assess, profiles } from "./intelligence";
+const Assistant = lazy(() => import("./Assistant.jsx"));
 const Analyzer = lazy(() => import("./Analyzer"));
 const Studio = lazy(() => import("./components/Studio"));
 const Career = lazy(() => import("./Career"));
@@ -194,6 +196,7 @@ function writePref(key, val) {
   } catch {}
 }
 export default function App() {
+  const [chat, setChat] = useState(false);
   const [data, update] = useState(null),
     [view, show] = useState(current),
     [dark, theme] = useState(readPref("lens-theme") === "night"),
@@ -564,6 +567,27 @@ export default function App() {
             )}
           </Suspense>
         </main>
+        {!open && (
+          <button
+            aria-label="Open CareerLens AI"
+            className="aiLaunch primary"
+            onClick={() => setChat(true)}
+          >
+            <Sparkles />
+            <span>Ask AI</span>
+          </button>
+        )}
+        {chat && (
+          <Suspense
+            fallback={
+              <div className="aiLaunch" role="status">
+                Loading chat…
+              </div>
+            }
+          >
+            <Assistant {...shared} view={view} onClose={() => setChat(false)} />
+          </Suspense>
+        )}
       </div>
     </div>
   );

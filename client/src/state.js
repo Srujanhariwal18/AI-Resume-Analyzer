@@ -36,6 +36,25 @@ const resume = z.object({
 });
 export const schema = z.object({
   format: z.literal(1),
+  chats: z
+    .array(
+      z
+        .array(
+          z.object({
+            mode: z.enum(
+              "coach resume review summary bullets projects match letter email linkedin interview roadmap ideas coding careers negotiation grammar".split(
+                " ",
+              ),
+            ),
+            question: z.string().max(2000),
+            answer: z.string().max(12000),
+            local: z.boolean(),
+          }),
+        )
+        .max(12),
+    )
+    .max(5)
+    .optional(),
   level: z.enum(["student", "experienced"]).optional(),
   days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
   compact: z.boolean().optional(),
