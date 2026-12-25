@@ -322,11 +322,20 @@ test("career assistant enforces consent, free-only routing and streamed output",
     consent: true,
   };
   const old = global.fetch,
+    alias = process.env.OpenRouter,
     key = process.env.OPENROUTER_API_KEY;
   try {
     delete process.env.OPENROUTER_API_KEY;
+    delete process.env.OpenRouter;
     await api.post("/api/chat").send(payload).expect(503);
-    process.env.OPENROUTER_API_KEY = "test-key";
+    process.env.OpenRouter = "sk-or-test-alias";
+    await api
+      .get("/api/chat/status")
+      .expect(200, {
+        configured: true,
+        model: "openrouter/free",
+        dailyLimit: 40,
+      });
     await api
       .post("/api/chat")
       .send({ ...payload, model: "custom" })
@@ -336,6 +345,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .send({ ...payload, consent: false })
       .expect(400);
     global.fetch = async (url, options) => {
+      assert.equal(options.headers.Authorization, "Bearer sk-or-test-alias");
       assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
       const body = JSON.parse(options.body);
       assert.equal(body.model, "openrouter/free");
@@ -360,6 +370,8 @@ test("career assistant enforces consent, free-only routing and streamed output",
     );
   } finally {
     global.fetch = old;
+    if (alias !== undefined) process.env.OpenRouter = alias;
+    else delete process.env.OpenRouter;
     if (key) process.env.OPENROUTER_API_KEY = key;
     else delete process.env.OPENROUTER_API_KEY;
   }
