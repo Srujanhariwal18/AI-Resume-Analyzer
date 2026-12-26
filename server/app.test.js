@@ -331,7 +331,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
     process.env.OpenRouter = "sk-or-test-alias";
     await api.get("/api/chat/status").expect(200, {
       configured: true,
-      model: "z-ai/glm-5.3:free",
+      model: "google/gemma-4-26b-a4b-it:free",
       dailyLimit: 40,
     });
     await api
@@ -346,7 +346,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       assert.equal(options.headers.Authorization, "Bearer sk-or-test-alias");
       assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
       const body = JSON.parse(options.body);
-      assert.equal(body.model, "z-ai/glm-5.3:free");
+      assert.equal(body.model, "google/gemma-4-26b-a4b-it:free");
       assert.equal(body.models, undefined);
       assert.equal(body.provider.max_price.completion, 0);
       assert.equal(body.provider.max_price.prompt, 0);
@@ -406,4 +406,19 @@ test("free provider throttling exposes timing but no upstream payload", async ()
     retryAfter: 180,
     error: "Free daily provider allowance reached.",
   });
+});
+
+test("busy endpoints cool down without enabling paid routes", async () => {
+  const { createFreeRouter } = await import("./chat.js");
+  const routes = createFreeRouter(),
+    seen = new Set();
+  for (let i = 0; i < 4; i++) {
+    const id = routes.select(1);
+    assert.match(id, /:free$/);
+    seen.add(id);
+    routes.busy(id, 600, 1);
+  }
+  assert.equal(seen.size, 4);
+  assert.equal(routes.select(500000), "openrouter/free");
+  assert.equal(routes.select(600001), "google/gemma-4-26b-a4b-it:free");
 });

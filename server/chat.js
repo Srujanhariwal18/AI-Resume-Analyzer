@@ -72,10 +72,37 @@ const token = () =>
   ["OpenRouter", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
     .map((k) => process.env[k]?.trim())
     .find((v) => v?.startsWith("sk-or-"));
-const freeModel = "z-ai/glm-5.3:free";
+// Select once per submission. Never replay a visitor's data automatically.
+export function createFreeRouter() {
+  const models = [
+    "google/gemma-4-26b-a4b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "liquid/lfm-3-1.7b:free",
+    "z-ai/glm-5.3:free",
+  ];
+  const until = new Map();
+  return {
+    select(now = Date.now()) {
+      return (
+        models.find((id) => (until.get(id) || 0) <= now) ?? "openrouter/free"
+      );
+    },
+    busy(id, seconds, now = Date.now()) {
+      if (models.includes(id))
+        until.set(
+          id,
+          Math.max(
+            until.get(id) || 0,
+            now + 1000 * Math.max(300, seconds || 0),
+          ),
+        );
+    },
+  };
+}
+const router = createFreeRouter();
 export function buildRequest({ mode, question, language, context, history }) {
   return {
-    model: freeModel,
+    model: router.select(),
     provider: {
       max_price: { prompt: 0, completion: 0 },
       data_collection: "deny",
@@ -169,7 +196,7 @@ export async function providerLimit(upstream) {
 }
 const chat = Router();
 chat.get("/status", (_, res) =>
-  res.json({ configured: !!token(), model: freeModel, dailyLimit: 40 }),
+  res.json({ configured: !!token(), model: router.select(), dailyLimit: 40 }),
 );
 chat.post(
   "/",
@@ -189,6 +216,7 @@ chat.post(
     let complete = false;
     try {
       await quota("coach-global", 40);
+      const payload = buildRequest(req.input);
       const upstream = await fetch(
         "https://openrouter.ai/api/v1/chat/completions",
         {
@@ -199,7 +227,7 @@ chat.post(
             "Content-Type": "application/json",
             "X-Title": "CareerLens",
           },
-          body: JSON.stringify(buildRequest(req.input)),
+          body: JSON.stringify(payload),
           signal: controller.signal,
         },
       );
@@ -210,12 +238,16 @@ chat.post(
             503,
             "Free provider access is restricted. Check key permissions and account limits.",
           );
+        if ([404, 502, 503, 504].includes(upstream.status))
+          router.busy(payload.model);
         if (upstream.status === 404)
           throw fail(503, "No free endpoints meet the privacy settings.");
         if (upstream.status === 400)
           throw fail(503, "Free provider rejected the request format.");
         if (upstream.status === 429) {
           const limit = await providerLimit(upstream);
+          if (limit.code === "provider_busy")
+            router.busy(payload.model, limit.retryAfter);
           if (limit.retryAfter)
             res.set("Retry-After", String(limit.retryAfter));
           return res.status(429).json(limit);
