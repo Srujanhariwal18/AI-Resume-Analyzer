@@ -72,10 +72,10 @@ const token = () =>
   ["OpenRouter", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
     .map((k) => process.env[k]?.trim())
     .find((v) => v?.startsWith("sk-or-"));
-const freeModel = "openrouter/free";
+const freeModel = "z-ai/glm-5.3:free";
 export function buildRequest({ mode, question, language, context, history }) {
   return {
-    model: freeModel,
+    models: [freeModel, "openrouter/free"],
     provider: {
       max_price: { prompt: 0, completion: 0 },
       data_collection: "deny",

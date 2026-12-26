@@ -40,7 +40,7 @@ import {
 import { device, subscribe, Locked } from "./device";
 import { fresh, schema, sample, sampleJob, today, stages } from "./state";
 import { assess, profiles } from "./intelligence";
-const Assistant = lazy(() => import("./Assistant.jsx"));
+import Assistant from "./Assistant.jsx";
 const Analyzer = lazy(() => import("./Analyzer"));
 const Studio = lazy(() => import("./components/Studio"));
 const Career = lazy(() => import("./Career"));
@@ -578,15 +578,7 @@ export default function App() {
           </button>
         )}
         {chat && (
-          <Suspense
-            fallback={
-              <div className="aiLaunch" role="status">
-                Loading chat…
-              </div>
-            }
-          >
-            <Assistant {...shared} view={view} onClose={() => setChat(false)} />
-          </Suspense>
+          <Assistant {...shared} view={view} onClose={() => setChat(false)} />
         )}
       </div>
     </div>
