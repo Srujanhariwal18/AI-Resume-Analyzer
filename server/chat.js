@@ -75,14 +75,14 @@ const token = () =>
 const freeModel = "z-ai/glm-5.3:free";
 export function buildRequest({ mode, question, language, context, history }) {
   return {
-    models: [freeModel, "openrouter/free"],
+    model: freeModel,
     provider: {
       max_price: { prompt: 0, completion: 0 },
       data_collection: "deny",
     },
     stream: true,
-    max_tokens: 1800,
-    reasoning: { enabled: false },
+    max_tokens: 2400,
+
     messages: [
       {
         role: "system",
