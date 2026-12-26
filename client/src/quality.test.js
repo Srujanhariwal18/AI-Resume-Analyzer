@@ -1,4 +1,4 @@
-import { splitProfile, parseDraft } from "./assistant.js";
+import { tasks, offlineTip, splitProfile, parseDraft } from "./assistant.js";
 import { it, expect } from "vitest";
 import { assess, profiles, organize } from "./intelligence";
 import { related, tailor } from "./Insights";
@@ -46,4 +46,10 @@ it("keeps a generated headline separate and ignores incomplete resume prompts", 
     summary: "Built a planner.",
     skills: "React",
   });
+});
+
+it("offers distinct local help for every task before any data is saved", () => {
+  const tips = Object.keys(tasks).map((mode) => offlineTip(fresh(), mode));
+  expect(new Set(tips).size).toBe(17);
+  expect(tips.every((t) => t.length > 50)).toBe(true);
 });

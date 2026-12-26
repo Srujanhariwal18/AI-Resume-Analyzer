@@ -107,7 +107,26 @@ export function contextFor(data, source, kind) {
     .join("\n");
   return clean(fields);
 }
+const guidance = {
+  summary:
+    "Write two sentences. Name your target role and strongest relevant skills, then give one example of using them and the result.",
+  bullets:
+    "Start each bullet with an action verb. Add what you changed, how you did it and a result you can verify. Use numbers only when you have evidence.",
+  projects:
+    "Name the problem and who used the project. Describe one feature you built, its technology and how you tested it.",
+  linkedin:
+    "Headline · Target role | Two relevant skills | Project focus\n\nAbout · Describe a problem you solved, your contribution and the kind of opportunity you want.",
+  grammar:
+    "Read each sentence aloud. Check subject–verb agreement, keep past roles in the past tense and use consistent punctuation across bullets.",
+  email:
+    "Subject · Application for [role] at [company]\n\nHi [name], I’m interested in [role]. In [project], I used [skill] to [result]. Could we discuss how that experience fits your team? Thank you, [name].",
+  careers:
+    "Compare two paths by their daily work, skills you already have and the biggest gap. Try one small task from each before choosing.",
+  ideas:
+    "Try a personal tracker, a public data dashboard or a scheduling tool. Pick one user, one problem and a test that shows the solution works.",
+};
 export function offlineTip(data, mode) {
+  if (guidance[mode]) return guidance[mode];
   const text = asText(data.resume),
     job = data.target || profiles[data.track].join(", ");
   const r = assess(text, [job], data.level);
@@ -119,11 +138,11 @@ export function offlineTip(data, mode) {
     );
   if (mode === "coding")
     return "Given a list of numbers, return the indices of two that sum to a target. Try a lookup table. Test duplicate numbers and no matching pair.";
-  if (mode === "letter" || mode === "email")
+  if (mode === "letter")
     return "Start with the role, mention one project that solves a similar problem, then ask for a conversation. Use Cover letter to draft from your saved experience.";
   if (mode === "negotiation")
     return "Compare base salary, variable pay, benefits and location costs over the same period. Ask which terms are flexible before naming a figure.";
-  if (["roadmap", "careers", "ideas"].includes(mode))
+  if (mode === "roadmap")
     return (
       "For " +
       data.track +
@@ -131,6 +150,12 @@ export function offlineTip(data, mode) {
       (gaps.join(", ") || "your strongest skill") +
       " with a small project. Track your milestones under Skill roadmap."
     );
+  if (mode === "match" && !data.target.trim())
+    return "Add the job description to compare its requirements with your saved resume. Mark each skill as demonstrated, transferable or missing.";
+  if (mode === "coach" && !text.trim())
+    return "This week, pick one target role, compare three postings and practice a one-minute explanation of your strongest project.";
+  if (mode === "review" && !text.trim())
+    return "Check that each section has a clear heading. Copy your resume into a plain text editor and verify that dates, employers and bullets appear in the right order.";
   if (!text.trim())
     return "Start in Resume builder. Add your target role, skills and one project with a measurable result. The local analyzer can review the draft without sending it anywhere.";
   return (

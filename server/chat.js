@@ -76,8 +76,7 @@ const token = () =>
 export function createFreeRouter() {
   const models = [
     "google/gemma-4-26b-a4b-it:free",
-    "nvidia/nemotron-3.5-lightning:free",
-    "liquid/lfm-3-1.7b:free",
+    "google/gemma-4-31b-it:free",
     "z-ai/glm-5.3:free",
   ];
   const until = new Map();

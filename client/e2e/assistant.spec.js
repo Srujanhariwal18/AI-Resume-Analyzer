@@ -139,3 +139,33 @@ test("confirmed tracker action and local-only suggestions", async ({
   await expect(p.getByText("Sample firm", { exact: true })).toBeVisible();
   expect(requests).toBe(1);
 });
+
+test("each task has useful local guidance without sending chat requests", async ({
+  page: p,
+}) => {
+  let requests = 0;
+  await p.route("**/api/chat", (r) => {
+    requests++;
+    return r.abort();
+  });
+  await p.goto("/");
+  await click(p, "Ask AI");
+  const select = p.getByLabel("Assistant task");
+  const modes = await select
+    .locator("option")
+    .evaluateAll((items) => items.map((i) => i.value));
+  const tips = new Set();
+  for (const mode of modes) {
+    await select.selectOption(mode);
+    await click(p, "Local tip");
+    const last = p.locator(".assistant article").last();
+    await expect(last).toContainText("On-device tip");
+    const tip = (
+      await last.locator(":scope > small ~ div").allInnerTexts()
+    ).join("\n");
+    expect(tip.length, mode).toBeGreaterThan(30);
+    tips.add(tip);
+  }
+  expect(tips.size).toBe(17);
+  expect(requests).toBe(0);
+});

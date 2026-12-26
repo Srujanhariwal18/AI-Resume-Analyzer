@@ -412,13 +412,13 @@ test("busy endpoints cool down without enabling paid routes", async () => {
   const { createFreeRouter } = await import("./chat.js");
   const routes = createFreeRouter(),
     seen = new Set();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const id = routes.select(1);
     assert.match(id, /:free$/);
     seen.add(id);
     routes.busy(id, 600, 1);
   }
-  assert.equal(seen.size, 4);
+  assert.equal(seen.size, 3);
   assert.equal(routes.select(500000), "openrouter/free");
   assert.equal(routes.select(600001), "google/gemma-4-26b-a4b-it:free");
 });
