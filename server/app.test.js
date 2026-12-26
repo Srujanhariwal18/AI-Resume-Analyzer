@@ -348,6 +348,10 @@ test("career assistant enforces consent, free-only routing and streamed output",
       const body = JSON.parse(options.body);
       assert.equal(body.model, "google/gemma-4-26b-a4b-it:free");
       assert.equal(body.models, undefined);
+      assert.match(
+        body.messages[0].content,
+        /Never infer priority, proficiency, tools, methods or results/,
+      );
       assert.equal(body.provider.max_price.completion, 0);
       assert.equal(body.provider.max_price.prompt, 0);
       assert.equal(body.provider.data_collection, "deny");

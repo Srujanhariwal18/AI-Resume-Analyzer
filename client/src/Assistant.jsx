@@ -488,7 +488,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         <div className="aiBody flow">
           <h2>Review changes</h2>
           <p>
-            Check every fact. This replaces{" "}
+            Remove any tools, numbers or results you can’t verify. This replaces{" "}
             {fields[last.mode]
               ? labels[fields[last.mode]]
               : last.mode === "resume"
@@ -899,7 +899,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               </button>
             </div>
             <small role="status">
-              {notice || "Review before sharing. Verify AI suggestions."}
+              {notice || "Check AI claims against your own experience."}
             </small>
           </div>
         </>

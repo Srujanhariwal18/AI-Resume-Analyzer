@@ -45,6 +45,7 @@ test("assistant requires review, filters private details, handles all tasks and 
   expect(calls[0].context).toContain("React");
   expect(JSON.stringify(calls)).not.toMatch(/Maya Shah|@example|9000000000/);
   await click(dialog, "Review in editor");
+  await expect(dialog.getByText(/Remove any tools, numbers/)).toBeVisible();
   await click(dialog, "Cancel changes");
   await click(dialog, "Review in editor");
   await click(dialog, "Apply and open editor");
