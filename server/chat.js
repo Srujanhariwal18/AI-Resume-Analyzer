@@ -141,6 +141,32 @@ export async function* parseReply(body) {
   }
   throw Error("Interrupted");
 }
+// Expose actionable categories only. Provider errors may quote sensitive input.
+export async function providerLimit(upstream) {
+  const raw = await upstream.json().catch(() => null);
+  const reason = String(raw?.error?.message || "");
+  const retry = Number(upstream.headers.get("Retry-After"));
+  const reset = Number(upstream.headers.get("X-RateLimit-Reset"));
+  const seconds =
+    retry > 0
+      ? retry
+      : Math.ceil(((reset > 1e12 ? reset : reset * 1000) - Date.now()) / 1000);
+  const retryAfter =
+    Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null;
+  const code = /per.day|daily|free-models-per-day/i.test(reason)
+    ? "daily"
+    : /upstream|provider|temporarily/i.test(reason)
+      ? "provider_busy"
+      : "provider_limit";
+  return {
+    code,
+    retryAfter,
+    error:
+      code === "daily"
+        ? "Free daily provider allowance reached."
+        : "Free models are busy. Try again later.",
+  };
+}
 const chat = Router();
 chat.get("/status", (_, res) =>
   res.json({ configured: !!token(), model: freeModel, dailyLimit: 40 }),
@@ -156,12 +182,13 @@ chat.post(
   database,
   route(async (req, res) => {
     const release = await quota("coach:" + req.ip, 20);
-    await quota("coach-global", 40);
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 65000);
     res.on("close", () => controller.abort());
     let complete = false;
     try {
+      await quota("coach-global", 40);
       const upstream = await fetch(
         "https://openrouter.ai/api/v1/chat/completions",
         {
@@ -187,12 +214,13 @@ chat.post(
           throw fail(503, "No free endpoints meet the privacy settings.");
         if (upstream.status === 400)
           throw fail(503, "Free provider rejected the request format.");
-        throw fail(
-          upstream.status === 429 ? 429 : 503,
-          upstream.status === 429
-            ? "Free models are busy. Try again later."
-            : "No free response available right now.",
-        );
+        if (upstream.status === 429) {
+          const limit = await providerLimit(upstream);
+          if (limit.retryAfter)
+            res.set("Retry-After", String(limit.retryAfter));
+          return res.status(429).json(limit);
+        }
+        throw fail(503, "No free response available right now.");
       }
       res.type("application/x-ndjson").set("X-Accel-Buffering", "no");
       for await (const text of parseReply(upstream.body)) {

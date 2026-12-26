@@ -390,3 +390,20 @@ test("assistant rejects incomplete responses instead of accepting partial drafts
     });
   }
 });
+
+test("free provider throttling exposes timing but no upstream payload", async () => {
+  const { providerLimit } = await import("./chat.js");
+  const result = await providerLimit(
+    new Response(
+      JSON.stringify({
+        error: { message: "free-models-per-day sample_private_text" },
+      }),
+      { headers: { "Retry-After": "180" } },
+    ),
+  );
+  assert.deepEqual(result, {
+    code: "daily",
+    retryAfter: 180,
+    error: "Free daily provider allowance reached.",
+  });
+});

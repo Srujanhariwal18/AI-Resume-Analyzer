@@ -182,10 +182,25 @@ export async function ask(payload, signal, append) {
       throw Error(
         "Free chat is temporarily blocked by the hosting service. Try again later.",
       );
+    if (response.status === 429) {
+      const info = await response.json().catch(() => null);
+      const seconds = info?.retryAfter;
+      const wait =
+        Number.isInteger(seconds) && seconds > 0 && seconds <= 86400
+          ? " Try after " +
+            new Date(Date.now() + seconds * 1000).toLocaleString() +
+            "."
+          : " Try again later.";
+      const cause =
+        info?.code === "daily"
+          ? "Free daily provider allowance reached."
+          : ["provider_busy", "provider_limit"].includes(info?.code)
+            ? "Free models are temporarily busy."
+            : "Free request limit reached.";
+      throw Error(cause + wait);
+    }
     throw Error(
-      response.status === 429
-        ? "Free request limit reached. Try later."
-        : "Free model unavailable. Review and retry later. Local guidance follows.",
+      "Free model unavailable. Review and retry later. Local guidance follows.",
     );
   }
   const reader = response.body.getReader(),
