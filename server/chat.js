@@ -72,22 +72,17 @@ const token = () =>
   ["OpenRouter", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
     .map((k) => process.env[k]?.trim())
     .find((v) => v?.startsWith("sk-or-"));
-const freeModels = [
-  "google/gemma-4-26b-a4b-it:free",
-  "nvidia/nemotron-3.5-lightning:free",
-  "liquid/lfm-3-1.7b:free",
-  "openrouter/free",
-];
+const freeModel = "openrouter/free";
 export function buildRequest({ mode, question, language, context, history }) {
   return {
-    models: freeModels,
+    model: freeModel,
     provider: {
       max_price: { prompt: 0, completion: 0 },
       data_collection: "deny",
     },
     stream: true,
     max_tokens: 1800,
-    reasoning: { effort: "low", exclude: true },
+    reasoning: { enabled: false },
     messages: [
       {
         role: "system",
@@ -148,7 +143,7 @@ export async function* parseReply(body) {
 }
 const chat = Router();
 chat.get("/status", (_, res) =>
-  res.json({ configured: !!token(), model: freeModels[0], dailyLimit: 40 }),
+  res.json({ configured: !!token(), model: freeModel, dailyLimit: 40 }),
 );
 chat.post(
   "/",
@@ -160,11 +155,12 @@ chat.post(
   }),
   database,
   route(async (req, res) => {
-    await quota("coach:" + req.ip, 20);
+    const release = await quota("coach:" + req.ip, 20);
     await quota("coach-global", 40);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 65000);
     res.on("close", () => controller.abort());
+    let complete = false;
     try {
       const upstream = await fetch(
         "https://openrouter.ai/api/v1/chat/completions",
@@ -182,6 +178,15 @@ chat.post(
       );
       if (!upstream.ok) {
         console.warn("CareerLens free assistant HTTP", upstream.status);
+        if ([401, 402, 403].includes(upstream.status))
+          throw fail(
+            503,
+            "Free provider access is restricted. Check key permissions and account limits.",
+          );
+        if (upstream.status === 404)
+          throw fail(503, "No free endpoints meet the privacy settings.");
+        if (upstream.status === 400)
+          throw fail(503, "Free provider rejected the request format.");
         throw fail(
           upstream.status === 429 ? 429 : 503,
           upstream.status === 429
@@ -194,6 +199,7 @@ chat.post(
         if (res.destroyed) return;
         res.write(JSON.stringify({ text }) + "\n");
       }
+      complete = true;
       res.end('{"done":true}\n');
     } catch (err) {
       if (res.destroyed) return;
@@ -203,6 +209,7 @@ chat.post(
         ? err
         : fail(503, "Free assistant unavailable. Try again later.");
     } finally {
+      if (!complete) await release().catch(() => {});
       clearTimeout(timer);
       controller.abort();
     }

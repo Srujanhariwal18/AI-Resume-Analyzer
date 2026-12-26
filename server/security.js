@@ -56,6 +56,12 @@ export async function quota(key, max, cost = 1, period = 86400000) {
   );
   if (counter.count > max)
     throw fail(429, "Usage limit reached. Try again later.");
+  // Release a failed reservation only in the original time bucket.
+  return () =>
+    Usage.updateOne(
+      { _id: id, count: { $gte: cost } },
+      { $inc: { count: -cost } },
+    ).exec();
 }
 export const database = route(async (req, res, next) => {
   try {
