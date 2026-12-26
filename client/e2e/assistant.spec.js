@@ -96,8 +96,13 @@ test("assistant accessibility and responsive fallback", async ({ page: p }) => {
   await click(p, "Ask AI");
   await click(p, "ATS review");
   await click(p, "Review message");
+  await p.getByLabel("Reference text (optional)").fill("Synthetic context");
   await click(p, "Send to OpenRouter");
   await expect(p.getByText(/Free request limit reached/)).toBeVisible();
+  await click(p, "Regenerate reply");
+  await expect(p.getByLabel("Reference text (optional)")).toHaveValue(
+    "Synthetic context",
+  );
   await click(p, "Close assistant");
   await expect(button(p, "Storage settings. Saved on device")).toBeVisible();
   await p.reload();

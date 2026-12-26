@@ -99,13 +99,13 @@ export const clean = (s) =>
   );
 export function contextFor(data, source, kind) {
   const resume = kind === "scan" ? organize(source.text) : data.resume;
-  if (kind === "job") return clean(data.target).slice(0, 5000);
+  if (kind === "job") return clean(data.target);
   if (kind === "goal") return data.track + " · " + (data.days || 30) + " days";
   const fields = Object.entries(resume.fields)
     .filter(([, v]) => v.trim())
     .map(([k, v]) => labels[k] + "\n" + v)
     .join("\n");
-  return clean(fields).slice(0, 5000);
+  return clean(fields);
 }
 export function offlineTip(data, mode) {
   const text = asText(data.resume),
@@ -154,6 +154,12 @@ export async function ask(payload, signal, append) {
     body: JSON.stringify({ ...payload, consent: true }),
     signal,
     cache: "no-store",
+  }).catch(() => {
+    throw Error(
+      signal.aborted
+        ? "Free chat timed out. Review and retry later."
+        : "Free chat could not connect. Check your connection or try again later.",
+    );
   });
   if (
     !response.ok ||
@@ -167,10 +173,19 @@ export async function ask(payload, signal, append) {
       throw Error(
         "Free cloud chat isn’t configured yet. Local guidance follows.",
       );
+    if (response.status === 504)
+      throw Error("Free model timed out. Review and retry later.");
+    if (
+      response.status === 429 &&
+      response.headers.get("content-type")?.includes("text/html")
+    )
+      throw Error(
+        "Free chat is temporarily blocked by the hosting service. Try again later.",
+      );
     throw Error(
       response.status === 429
         ? "Free request limit reached. Try later."
-        : "The free service is unavailable.",
+        : "Free model unavailable. Review and retry later. Local guidance follows.",
     );
   }
   const reader = response.body.getReader(),
@@ -186,10 +201,47 @@ export async function ask(payload, signal, append) {
     for (const row of rows) {
       const event = JSON.parse(row);
       if (event.done && answer.trim()) return answer.trim();
-      if (typeof event.text !== "string") throw Error();
+      if (typeof event.text !== "string")
+        throw Error(
+          "Free response interrupted. Review and retry. Local guidance follows.",
+        );
       answer += event.text;
       append(answer);
     }
   }
-  throw Error();
+  throw Error("Free response interrupted. Review and retry later.");
+}
+
+export function splitProfile(input) {
+  const text = input.replace(/^#{1,6}\s*|\*\*/gm, "").trim();
+  const parts = text.split(
+    /^(?:linkedin\s+)?about(?:\s+me|\s+section)?[ \t]*:?[ \t]*(?:\n|(?=\S))/im,
+  );
+  if (parts.length !== 2) return { headline: "", bio: text };
+  const headline = parts[0]
+    .replace(/^(?:linkedin\s+)?headline\s*:?\s*/i, "")
+    .trim();
+  if (!headline || headline.length > 160 || !parts[1].trim())
+    return { headline: "", bio: text };
+  return { headline, bio: parts[1].trim() };
+}
+export function parseDraft(text) {
+  const result = {};
+  let section;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/^#{1,6}\s*|\*\*/g, "").trim();
+    if (!line) continue;
+    const key = Object.keys(labels).find((k) =>
+      [labels[k].toLowerCase(), k].includes(
+        line.replace(/:$/, "").toLowerCase(),
+      ),
+    );
+    if (key) {
+      section = key;
+      continue;
+    }
+    if (section)
+      result[section] = [result[section], line].filter(Boolean).join("\n");
+  }
+  return result;
 }

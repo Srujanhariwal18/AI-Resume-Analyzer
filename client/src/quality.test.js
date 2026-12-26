@@ -1,3 +1,4 @@
+import { splitProfile, parseDraft } from "./assistant.js";
 import { it, expect } from "vitest";
 import { assess, profiles, organize } from "./intelligence";
 import { related, tailor } from "./Insights";
@@ -34,4 +35,15 @@ it("preserves old workspaces and checks named copies", () => {
   expect(
     schema.safeParse({ ...fresh(), library: [{ name: "Missing" }] }).success,
   ).toBe(false);
+});
+
+it("keeps a generated headline separate and ignores incomplete resume prompts", () => {
+  expect(
+    splitProfile("**Headline:** React student\n\n## About\nBuilt a planner."),
+  ).toEqual({ headline: "React student", bio: "Built a planner." });
+  expect(parseDraft("What skills should I mention?")).toEqual({});
+  expect(parseDraft("Profile\nBuilt a planner.\nSkills\nReact")).toEqual({
+    summary: "Built a planner.",
+    skills: "React",
+  });
 });

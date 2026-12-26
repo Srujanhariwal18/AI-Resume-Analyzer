@@ -21,8 +21,16 @@ import {
   Map,
   Trash2,
 } from "lucide-react";
-import { tasks, clean, ask, contextFor, offlineTip } from "./assistant.js";
-import { organize, labels } from "./intelligence";
+import {
+  splitProfile,
+  parseDraft,
+  tasks,
+  clean,
+  ask,
+  contextFor,
+  offlineTip,
+} from "./assistant.js";
+import { labels } from "./intelligence";
 import { save } from "./files";
 import { today } from "./state";
 import "./assistant.css";
@@ -152,6 +160,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     [edit, change] = useState(""),
     [progress, stream] = useState(null),
     [include, toggle] = useState(true);
+  const [headline, setHeadline] = useState(""),
+    [previous, remember] = useState(null);
   const [job, setJob] = useState({ company: "", title: data.track });
   const chats = data.chats || [],
     turns = chats[0] || [],
@@ -190,7 +200,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   }
   function select(id) {
     choose(id);
-    type(tasks[id][1]);
+    if (!question.trim() || question === tasks[mode][1]) type(tasks[id][1]);
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
     notify("");
   }
@@ -225,6 +235,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   async function send() {
     if (pending.current) return;
     const payload = draft;
+    remember(payload);
     setDraft(null);
     setPanel("chat");
     notify("");
@@ -245,9 +256,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         local: false,
       });
     } catch (e) {
-      if (ctl.signal.aborted && ctl.signal.reason !== "timeout")
+      if (ctl.signal.aborted && ctl.signal.reason !== "timeout") {
+        type(payload.question);
+        attach(payload.context);
         notify("Stopped. Your question is still editable.");
-      else
+      } else
         local(
           e.message?.startsWith("Free ")
             ? e.message
@@ -263,13 +276,13 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   function saveEdit() {
     const field = fields[last.mode];
     if (last.mode === "letter") patch({ letter: edit });
-    else if (last.mode === "linkedin") patch({ bio: edit });
+    else if (last.mode === "linkedin")
+      patch({
+        bio: edit,
+        ...(headline.trim() ? { headline: headline.trim() } : {}),
+      });
     else {
-      const updates = field
-        ? { [field]: edit }
-        : Object.fromEntries(
-            Object.entries(organize(edit).fields).filter(([, v]) => v.trim()),
-          );
+      const updates = field ? { [field]: edit } : parseDraft(edit);
       patch({
         resume: {
           ...data.resume,
@@ -309,6 +322,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     type("");
     attach("");
     notify("");
+    remember(null);
     choose("coach");
     setPanel("chat");
   }
@@ -425,6 +439,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                           ...chats.filter((x, k) => k !== i && x.length),
                         ],
                       });
+                      remember(null);
                       type("");
                       attach("");
                       choose(c.at(-1).mode);
@@ -479,10 +494,21 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               : last.mode === "resume"
                 ? "the detected resume sections"
                 : last.mode === "linkedin"
-                  ? "your portfolio bio"
+                  ? "your portfolio bio and any non-empty headline"
                   : "your letter"}
             . Resume edits save the previous version.
           </p>
+          {last.mode === "linkedin" && (
+            <label>
+              Portfolio headline
+              <input
+                maxLength={160}
+                value={headline}
+                onChange={(e) => setHeadline(e.target.value)}
+                placeholder="Leave blank to keep the existing headline"
+              />
+            </label>
+          )}
           <label>
             Suggested text
             <textarea
@@ -494,11 +520,24 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
           </label>
           <button
             className="primary"
-            disabled={!edit.trim()}
+            disabled={
+              !edit.trim() ||
+              (last.mode === "resume" && !Object.keys(parseDraft(edit)).length)
+            }
             onClick={saveEdit}
           >
             Apply and open editor
           </button>
+          {last.mode === "resume" && (
+            <p role="status">
+              {Object.keys(parseDraft(edit)).length
+                ? "Sections to replace · " +
+                  Object.keys(parseDraft(edit))
+                    .map((k) => labels[k])
+                    .join(", ")
+                : "Add standalone headings such as Profile, Skills or Projects before applying."}
+            </p>
+          )}
           <button onClick={() => setPanel("chat")}>Cancel changes</button>
         </div>
       ) : panel === "preview" ? (
@@ -626,7 +665,26 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   {!progress && i === turns.length - 1 && (
                     <Icon
                       name="Regenerate reply"
-                      onClick={() => prepare(t.question, t.mode)}
+                      onClick={() => {
+                        if (
+                          previous?.question === t.question &&
+                          previous.mode === t.mode
+                        ) {
+                          setDraft({
+                            ...previous,
+                            history: include ? previous.history : [],
+                          });
+                          setPanel("preview");
+                        } else {
+                          prepare(t.question, t.mode);
+                          setDraft((d) => ({
+                            ...d,
+                            history: t.local
+                              ? d.history
+                              : d.history.slice(0, -1),
+                          }));
+                        }
+                      }}
                     >
                       <RotateCw />
                     </Icon>
@@ -646,6 +704,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                         .replace(/^#+\s*|\*\*/gm, "")
                         .slice(0, last.mode === "linkedin" ? 3000 : 12000),
                     );
+                    if (last.mode === "linkedin") {
+                      const profile = splitProfile(last.answer);
+                      setHeadline(profile.headline);
+                      change(profile.bio.slice(0, 3000));
+                    }
                     setPanel("apply");
                   }}
                 >
@@ -733,14 +796,22 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   <button
                     key={k}
                     disabled={!!progress || !contextFor(data, source, k)}
-                    onClick={() =>
-                      attach((s) =>
-                        [s, contextFor(data, source, k)]
-                          .filter(Boolean)
-                          .join("\n")
-                          .slice(0, 5000),
-                      )
-                    }
+                    onClick={() => {
+                      const value = contextFor(data, source, k);
+                      const full = [context, value].filter(Boolean).join("\n");
+                      if (context.includes(value))
+                        return notify("Already attached.");
+                      if (full.length > 5000 && context)
+                        return notify(
+                          "Not added. Shorten the reference first to fit 5,000 characters.",
+                        );
+                      attach(full.slice(0, 5000));
+                      notify(
+                        full.length > 5000
+                          ? "Only the first 5,000 characters fit. Check the reference."
+                          : "Reference added for review.",
+                      );
+                    }}
                   >
                     {v}
                   </button>
