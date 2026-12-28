@@ -401,7 +401,7 @@ export function claimsToCheck(text, source) {
       .toLowerCase()
       .replace(/^\s*\d+[.)]\s+/gm, "")
       .match(
-        /\b\d[\d,]*(?:\.\d+)?(?:%|\+|x\b)?|\b(?:expert|senior|leadership|advanced|certified|specialist|fluent|award-winning)\b/g,
+        /\b\d+(?:,\d{3})*(?:\.\d+)?(?:%|\+|x\b)?|\b(?:expert(?:ise)?|graduated|graduate|proficient|proficiency|senior|leadership|advanced|certified|specialist|fluent|award-winning)\b/g,
       ) || [];
   const evidence = new Set(tokens(source));
   return [...new Set(tokens(text))]

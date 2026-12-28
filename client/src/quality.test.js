@@ -87,3 +87,12 @@ it("flags unverified metrics and expertise without counting list markers", () =>
     ),
   ).toEqual(["expert", "10%"]);
 });
+
+it("distinguishes student status from graduation and checks claims of expertise", () => {
+  expect(
+    claimsToCheck(
+      "Graduated with expertise in CSS. Supported 25, then 30 users.",
+      "Student using CSS for 25 users",
+    ),
+  ).toEqual(["graduated", "expertise", "30"]);
+});

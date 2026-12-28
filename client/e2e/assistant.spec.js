@@ -292,3 +292,30 @@ test("unverified claims need review before applying a draft", async ({
   await p.getByLabel("Suggested text").fill("Student working on projects.");
   await expect(button(p, "Apply and open editor")).toBeEnabled();
 });
+
+test("settings distinguishes a rejected key and warns about duplicates without sending chat", async ({
+  page: p,
+}) => {
+  let requests = 0;
+  await p.route("**/api/chat", (r) => {
+    requests++;
+    return r.abort();
+  });
+  await p.route("**/api/chat/verify", (r) =>
+    r.fulfill({
+      json: {
+        state: "rejected",
+        variable: "OPENROUTER_API_KEY",
+        multiple: true,
+      },
+    }),
+  );
+  await p.goto("/#settings");
+  await click(p, "Check AI configuration");
+  await expect(
+    p.getByText(
+      /OpenRouter rejected the key.*OPENROUTER_API_KEY.*Multiple key variables/,
+    ),
+  ).toBeVisible();
+  expect(requests).toBe(0);
+});
