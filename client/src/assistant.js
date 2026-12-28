@@ -126,6 +126,15 @@ const guidance = {
     "Try a personal tracker, a public data dashboard or a scheduling tool. Pick one user, one problem and a test that shows the solution works.",
 };
 
+export const cloudIssues = {
+  key_rejected: "OpenRouter rejected the backend key",
+  account_limit: "OpenRouter account limit reached",
+  access_denied: "OpenRouter denied access",
+  region: "Provider region unavailable",
+  policy: "Model blocked by account settings",
+  verification: "OpenRouter verification required",
+  content: "Request declined by provider",
+};
 export async function chatHealth(signal) {
   if (!navigator.onLine) return "Offline";
   const res = await fetch(BASE_URL + "/chat/status", {
@@ -135,6 +144,12 @@ export async function chatHealth(signal) {
   if (!res.ok) throw Error();
   const { configured, lastCheck } = await res.json();
   if (!configured) return "Local only";
+  if (
+    lastCheck &&
+    Object.hasOwn(cloudIssues, lastCheck.state) &&
+    Date.now() - lastCheck.at < 300000
+  )
+    return "Cloud restricted";
   if (!lastCheck || Date.now() - lastCheck.at > 300000)
     return "Cloud configured";
   return (
@@ -282,14 +297,15 @@ export async function ask(payload, signal, append) {
     !response.ok ||
     !response.headers.get("content-type")?.includes("application/x-ndjson")
   ) {
-    if (
-      response.status === 503 &&
-      (await response.json().catch(() => null))?.error ===
-        "Cloud assistant is not configured."
-    )
-      throw Error(
-        "Free cloud chat isn’t configured yet. Local guidance follows.",
-      );
+    if (response.status === 503) {
+      const info = await response.json().catch(() => null);
+      if (Object.hasOwn(cloudIssues, info?.code))
+        throw Error("Free chat unavailable. " + cloudIssues[info.code] + ".");
+      if (info?.error === "Cloud assistant is not configured.")
+        throw Error(
+          "Free cloud chat isn’t configured yet. Local guidance follows.",
+        );
+    }
     if (response.status === 504)
       throw Error("Free model timed out. Review and retry later.");
     if (

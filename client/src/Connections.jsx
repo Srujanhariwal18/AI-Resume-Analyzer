@@ -1,3 +1,4 @@
+import { cloudIssues } from "./assistant";
 import { useState } from "react";
 import { BASE_URL } from "./api";
 export default function Connections() {
@@ -13,12 +14,17 @@ export default function Connections() {
       });
       if (!r.ok) throw Error();
       const info = await r.json();
+      const reason = cloudIssues[info.lastCheck?.state];
       set(
-        info.configured
-          ? "OpenRouter key detected · Free models only · Shared daily cap of " +
+        reason
+          ? "Last cloud check · " +
+              reason +
+              ". Check the Render backend and OpenRouter account."
+          : info.configured
+            ? "OpenRouter key detected · Free models only · Shared daily cap of " +
               info.dailyLimit +
               " attempts. Model availability can vary."
-          : "Cloud AI is not configured. Local suggestions remain available.",
+            : "Cloud AI is not configured. Local suggestions remain available.",
       );
     } catch {
       set("Could not check AI availability. Try later.");

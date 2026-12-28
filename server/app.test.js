@@ -475,3 +475,18 @@ test("retry delays respect provider and account limits", async () => {
   assert.equal(retryDelay(401), null);
   assert.ok(retryDelay(429, { code: "provider_busy", retryAfter: 4 }) >= 4000);
 });
+
+test("provider access diagnostics disclose only safe categories", async () => {
+  const { accessReason } = await import("./chat.js");
+  for (const [status, message, expected] of [
+    [401, "private", "key_rejected"],
+    [402, "private", "account_limit"],
+    [403, "unsupported region", "region"],
+    [403, "private", "access_denied"],
+  ]) {
+    assert.equal(
+      await accessReason(Response.json({ error: { message } }, { status })),
+      expected,
+    );
+  }
+});

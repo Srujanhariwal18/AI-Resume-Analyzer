@@ -195,6 +195,19 @@ export async function providerLimit(upstream) {
         : "Free models are busy. Try again later.",
   };
 }
+// Never forward provider messages, identifiers, prompts or account metadata.
+export async function accessReason(response) {
+  if (response.status === 401) return "key_rejected";
+  if (response.status === 402) return "account_limit";
+  const detail = await response.json().catch(() => null);
+  const reason = String(detail?.error?.message || "");
+  if (/region|country|territor|location/i.test(reason)) return "region";
+  if (/moderation|safety|content policy/i.test(reason)) return "content";
+  if (/guardrail|model.*allow|allowlist/i.test(reason)) return "policy";
+  if (/verification|verify/i.test(reason)) return "verification";
+  if (/limit|credit|balance|quota/i.test(reason)) return "account_limit";
+  return "access_denied";
+}
 let lastCheck;
 function report(state) {
   lastCheck = { state, at: Date.now() };
@@ -212,14 +225,12 @@ export function retryDelay(status, limit) {
 }
 const chat = Router();
 chat.get("/status", (_, res) =>
-  res
-    .set("Cache-Control", "no-store")
-    .json({
-      configured: !!token(),
-      model: router.select(),
-      dailyLimit: 40,
-      lastCheck,
-    }),
+  res.set("Cache-Control", "no-store").json({
+    configured: !!token(),
+    model: router.select(),
+    dailyLimit: 40,
+    lastCheck,
+  }),
 );
 chat.post(
   "/",
@@ -265,6 +276,13 @@ chat.post(
           );
           if (!upstream.ok) {
             const status = upstream.status;
+            if ([401, 402, 403].includes(status)) {
+              const code = await accessReason(upstream);
+              report(code);
+              return res
+                .status(503)
+                .json({ code, error: "OpenRouter declined this request." });
+            }
             const info = status === 429 ? await providerLimit(upstream) : null;
             delay = retryDelay(status, info);
             if (
@@ -284,13 +302,7 @@ chat.post(
               if (info.retryAfter)
                 res.set("Retry-After", String(info.retryAfter));
               return res.status(429).json(info);
-            } else
-              throw fail(
-                503,
-                [401, 402, 403].includes(status)
-                  ? "Free provider access is restricted. Check key permissions and account limits."
-                  : "No free response available right now.",
-              );
+            } else throw fail(503, "No free response available right now.");
           } else {
             let started = false;
             for await (const text of parseReply(upstream.body)) {
