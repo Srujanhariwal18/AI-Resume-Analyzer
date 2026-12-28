@@ -49,9 +49,7 @@ export default defineConfig({
           "/journey.svg",
           "/app.webmanifest",
           ...Object.keys(assets).map((a) => "/" + a),
-          ...readdirSync(resolve(dir, "assets"))
-            .filter((name) => !name.startsWith("device.worker-"))
-            .map((a) => "/assets/" + a),
+          ...readdirSync(resolve(dir, "assets")).map((a) => "/assets/" + a),
         ];
         const template = readFileSync("offline-worker.js", "utf8");
         const hash = createHash("sha256").update(template);

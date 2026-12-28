@@ -6,7 +6,7 @@ export function generateLocal(workerRef, payload, instruction, signal, report) {
     { type: "module" },
   ));
   return new Promise((resolve, reject) => {
-    const finish = (answer) => {
+    const finish = (answer, loadFailed = false) => {
       signal.removeEventListener("abort", cancel);
       worker.onmessage = null;
       worker.onerror = null;
@@ -15,13 +15,15 @@ export function generateLocal(workerRef, payload, instruction, signal, report) {
       workerRef.current = null;
       reject(
         Error(
-          "Free local AI could not finish. Check WebGPU, storage, network or try a shorter prompt. Nothing was sent to OpenRouter.",
+          loadFailed
+            ? "Free local AI could not load. Close all CareerLens tabs and reopen the site online to get the latest version. Your prompt was not sent."
+            : "Free local AI could not finish. Check WebGPU, storage, network or try a shorter prompt. Nothing was sent to OpenRouter.",
         ),
       );
     };
     const cancel = () => finish();
     signal.addEventListener("abort", cancel, { once: true });
-    worker.onerror = cancel;
+    worker.onerror = () => finish(null, true);
     worker.onmessage = ({ data }) =>
       data.status ? report(data.status) : finish(data.answer);
     worker.postMessage({ ...payload, instruction });

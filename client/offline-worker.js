@@ -6,7 +6,10 @@ self.addEventListener("install", (event) =>
       .then((cache) =>
         cache.addAll(
           urls.filter(
-            (u) => !u.startsWith("/ocr/") && !u.startsWith("/language/"),
+            (u) =>
+              !u.startsWith("/ocr/") &&
+              !u.startsWith("/language/") &&
+              !u.startsWith("/assets/device.worker-"),
           ),
         ),
       ),
@@ -41,8 +44,16 @@ self.addEventListener("fetch", (event) => {
       .then(async (r) => {
         if (r) return r;
         const response = await fetch(request);
-        if (response.ok)
-          await (await caches.open(cacheName)).put(path, response.clone());
+        if (
+          response.ok &&
+          !response.headers.get("content-type")?.includes("text/html")
+        ) {
+          const copy = response.clone();
+          await caches
+            .open(cacheName)
+            .then((cache) => cache.put(path, copy))
+            .catch(() => {});
+        }
         return response;
       }),
   );
