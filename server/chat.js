@@ -137,7 +137,6 @@ export function buildRequest({ mode, question, language, context, history }) {
       data_collection: "deny",
     },
     stream: true,
-    reasoning: { enabled: false },
     max_tokens: 2400,
 
     messages: [
@@ -396,11 +395,14 @@ chat.post(
             const info = status === 429 ? await providerLimit(upstream) : null;
             delay = retryDelay(status, info);
             if (
-              [404, 502, 503, 504].includes(status) ||
+              [400, 404, 502, 503, 504].includes(status) ||
               info?.code === "provider_busy"
             )
               router.busy(payload.model, info?.retryAfter);
-            report(info?.code || "unavailable");
+            report(
+              info?.code ||
+                (status === 400 ? "request_rejected" : "unavailable"),
+            );
             if (
               i === 0 &&
               req.input.retry &&
