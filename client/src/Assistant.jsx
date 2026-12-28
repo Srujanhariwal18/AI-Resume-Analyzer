@@ -174,6 +174,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     turns = chats[0] || [],
     last = turns.at(-1);
   const destination = tasks[mode][2];
+  const [skipLocal, setSkipLocal] = useState(false);
   const history = include
     ? turns
         .filter((t) => !t.local)
@@ -183,6 +184,17 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
           answer: clean(t.answer).slice(0, 900),
         }))
     : [];
+  const reviewedHistory = onDevice
+    ? !include || skipLocal
+      ? []
+      : turns
+          .filter((t) => t.device && t.mode === (draft?.mode || mode))
+          .slice(-2)
+          .map((t) => ({
+            question: clean(t.question).slice(0, 400),
+            answer: clean(t.answer).slice(0, 600),
+          }))
+    : draft?.history || [];
   useEffect(() => {
     const d = ref.current;
     d.showModal();
@@ -253,6 +265,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   function prepare(q = question, m = mode) {
     if (!q.trim()) return;
     notify("");
+    setSkipLocal(false);
     setDraft({
       question: clean(q.trim()).slice(0, 2000),
       context: clean(context).slice(0, 5000),
@@ -298,7 +311,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         update("Starting local AI…");
         const answer = await generateLocal(
           device,
-          payload,
+          { ...payload, history: reviewedHistory },
           tasks[payload.mode][1],
           ctl.signal,
           update,
@@ -554,7 +567,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                               "You\n" +
                               t.question +
                               "\n\n" +
-                              (t.local ? "Local" : "CareerLens AI") +
+                              (t.device
+                                ? "On-device AI"
+                                : t.local
+                                  ? "Local"
+                                  : "CareerLens AI") +
                               "\n" +
                               t.answer,
                           )
@@ -593,6 +610,12 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   : "your letter"}
             . Resume edits save the previous version.
           </p>
+          {previous?.context && previous.question === last.question && (
+            <details>
+              <summary>Compare with your reference</summary>
+              <div className="aiNote">{previous.context}</div>
+            </details>
+          )}
           {last.mode === "linkedin" && (
             <label>
               Portfolio headline
@@ -703,12 +726,18 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                 }
               />
             </label>
-            {draft.history.length > 0 && (
+            {reviewedHistory.length > 0 && (
               <>
-                <button onClick={() => setDraft({ ...draft, history: [] })}>
+                <button
+                  onClick={() =>
+                    onDevice
+                      ? setSkipLocal(true)
+                      : setDraft({ ...draft, history: [] })
+                  }
+                >
                   Remove previous exchanges
                 </button>
-                {draft.history.map((h, i) => (
+                {reviewedHistory.map((h, i) => (
                   <div className="aiNote" key={i}>
                     {h.question}
                     {"\n"}
@@ -849,7 +878,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                 </button>
               )}
             {last &&
-              !last.local &&
+              (!last.local || last.device) &&
               !progress &&
               ["email", "letter", "match", "negotiation"].includes(
                 last.mode,
@@ -863,15 +892,18 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   Add to tracker
                 </button>
               )}
-            {last && !last.local && !progress && last.mode === "roadmap" && (
-              <button
-                onClick={() =>
-                  save("study-plan.txt", last.answer, "text/plain")
-                }
-              >
-                Download study plan
-              </button>
-            )}
+            {last &&
+              (!last.local || last.device) &&
+              !progress &&
+              last.mode === "roadmap" && (
+                <button
+                  onClick={() =>
+                    save("study-plan.txt", last.answer, "text/plain")
+                  }
+                >
+                  Download study plan
+                </button>
+              )}
             {progress && (
               <>
                 <div className="aiMine">{progress.question}</div>
@@ -976,7 +1008,9 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   checked={include}
                   onChange={() => toggle(!include)}
                 />
-                Include up to 6 earlier AI exchanges
+                {onDevice
+                  ? "Include up to 2 local exchanges for this task"
+                  : "Include up to 6 earlier cloud exchanges"}
               </label>
             )}
             <div className="aiInput">

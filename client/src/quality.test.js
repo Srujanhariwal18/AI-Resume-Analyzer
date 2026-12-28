@@ -1,3 +1,4 @@
+import { localPrompt } from "./localPrompt";
 import { tasks, offlineTip, splitProfile, parseDraft } from "./assistant.js";
 import { it, expect } from "vitest";
 import { assess, profiles, organize } from "./intelligence";
@@ -52,4 +53,27 @@ it("offers distinct local help for every task before any data is saved", () => {
   const tips = Object.keys(tasks).map((mode) => offlineTip(fresh(), mode));
   expect(new Set(tips).size).toBe(17);
   expect(tips.every((t) => t.length > 50)).toBe(true);
+});
+
+it("keeps job requirements out of local applicant claims", () => {
+  const input = {
+    question: "Write this",
+    language: "English",
+    context:
+      "Managed inventory. Built a catalog. Target: retail job requiring Kotlin. No Kotlin experience.",
+  };
+  for (const mode of [
+    "resume",
+    "summary",
+    "bullets",
+    "linkedin",
+    "projects",
+    "letter",
+    "email",
+  ])
+    expect(localPrompt({ ...input, mode }).user).not.toMatch(/Kotlin/);
+  expect(localPrompt({ ...input, mode: "projects" }).user).not.toMatch(
+    /inventory/,
+  );
+  expect(localPrompt({ ...input, mode: "match" }).user).toMatch(/Kotlin/);
 });

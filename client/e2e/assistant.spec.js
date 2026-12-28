@@ -258,4 +258,9 @@ test("explicit device mode keeps the reviewed text out of cloud chat", async ({
   await click(p, "Run on device");
   await expect(p.getByText("Local project advice.")).toBeVisible();
   expect(calls).toBe(0);
+  await p.getByLabel("Ask CareerLens").fill("Please expand");
+  await click(p, "Review message");
+  await expect(p.getByText(/Local project advice/)).toBeVisible();
+  await p.getByLabel(/Use on-device AI/).uncheck();
+  await expect(p.getByText(/Local project advice/)).toHaveCount(0);
 });
