@@ -371,6 +371,43 @@ test("career assistant enforces consent, free-only routing and streamed output",
         .map((x) => JSON.parse(x)),
       [{ text: "Practice" }, { done: true }],
     );
+    const tried = [];
+    global.fetch = async (url, options) => {
+      const body = JSON.parse(options.body);
+      tried.push(body.model);
+      if (tried.length === 1)
+        return Response.json(
+          { error: { message: "provider temporarily busy" } },
+          { status: 429, headers: { "retry-after": "1" } },
+        );
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"Recovered"}}]}\n\ndata: [DONE]\n\n',
+      );
+    };
+    const recovered = await api
+      .post("/api/chat")
+      .set("X-Forwarded-For", "127.0.0.10")
+      .send({ ...payload, retry: true })
+      .expect(200);
+    assert.match(recovered.text, /Recovered/);
+    assert.deepEqual(tried, [
+      "google/gemma-4-26b-a4b-it:free",
+      "z-ai/glm-5.3:free",
+    ]);
+    assert.equal(
+      (await api.get("/api/chat/status")).body.lastCheck.state,
+      "online",
+    );
+    global.fetch = async () => {
+      tried.push("limit");
+      return Response.json({ error: { message: "daily" } }, { status: 429 });
+    };
+    await api
+      .post("/api/chat")
+      .set("X-Forwarded-For", "127.0.0.11")
+      .send({ ...payload, retry: true })
+      .expect(429);
+    assert.equal(tried.length, 3);
   } finally {
     global.fetch = old;
     if (alias !== undefined) process.env.OpenRouter = alias;
@@ -425,4 +462,16 @@ test("busy endpoints cool down without enabling paid routes", async () => {
   assert.equal(seen.size, 3);
   assert.equal(routes.select(500000), "openrouter/free");
   assert.equal(routes.select(600001), "google/gemma-4-26b-a4b-it:free");
+});
+
+test("retry delays respect provider and account limits", async () => {
+  const { retryDelay } = await import("./chat.js");
+  for (const code of ["daily", "provider_limit"])
+    assert.equal(retryDelay(429, { code }), null);
+  assert.equal(
+    retryDelay(429, { code: "provider_busy", retryAfter: 300 }),
+    null,
+  );
+  assert.equal(retryDelay(401), null);
+  assert.ok(retryDelay(429, { code: "provider_busy", retryAfter: 4 }) >= 4000);
 });

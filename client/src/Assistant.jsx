@@ -29,6 +29,8 @@ import {
   ask,
   contextFor,
   offlineTip,
+  chatHealth,
+  deviceReply,
 } from "./assistant.js";
 import { labels } from "./intelligence";
 import { save } from "./files";
@@ -139,6 +141,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   const ref = useRef(),
     scroll = useRef(),
     pending = useRef(null);
+  const [health, setHealth] = useState("Checking cloud…");
+  const [waiting, setWaiting] = useState(false);
   const [wide, expand] = useState(false),
     [panel, setPanel] = useState("chat"),
     [question, type] = useState(""),
@@ -170,7 +174,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   const history = include
     ? turns
         .filter((t) => !t.local)
-        .slice(-3)
+        .slice(-6)
         .map((t) => ({
           question: clean(t.question).slice(0, 600),
           answer: clean(t.answer).slice(0, 900),
@@ -191,6 +195,35 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [progress, turns.length, panel]);
+  useEffect(() => {
+    let active = true,
+      ctl;
+    async function refresh() {
+      if (document.hidden || pending.current) return;
+      ctl?.abort();
+      const request = (ctl = new AbortController());
+      const timeout = setTimeout(() => request.abort(), 10000);
+      try {
+        const status = await chatHealth(request.signal);
+        if (active && ctl === request) setHealth(status);
+      } catch {
+        if (active && ctl === request) setHealth("Cloud unreachable");
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    refresh();
+    const interval = setInterval(refresh, 60000);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      ctl?.abort();
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", refresh);
+    };
+  }, []);
   function close() {
     onClose();
   }
@@ -219,6 +252,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
       question: clean(q.trim()).slice(0, 2000),
       context: clean(context).slice(0, 5000),
       history,
+      retry: true,
       mode: m,
       language,
     });
@@ -228,7 +262,10 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     add({
       mode: payload?.mode || mode,
       question: payload?.question || clean(question) || tasks[mode][0],
-      answer: message + "\n\n" + offlineTip(data, payload?.mode || mode),
+      answer:
+        message +
+        "\n\n" +
+        offlineTip(data, payload?.mode || mode, payload?.context || context),
       local: true,
     });
   }
@@ -239,16 +276,19 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     setDraft(null);
     setPanel("chat");
     notify("");
-    if (!navigator.onLine)
-      return local("You’re offline. Here’s a local suggestion.", payload);
+
     const ctl = new AbortController();
     pending.current = ctl;
-    const timer = setTimeout(() => ctl.abort("timeout"), 85000);
+    setWaiting(false);
+    const slow = setTimeout(() => setWaiting(true), 7000);
+    const timer = setTimeout(() => ctl.abort("timeout"), 82000);
     stream({ question: payload.question, answer: "" });
     try {
+      if (!navigator.onLine) throw Error("Free cloud chat is offline.");
       const answer = await ask(payload, ctl.signal, (answer) =>
         stream({ question: payload.question, answer }),
       );
+      setHealth("Last reply OK");
       add({
         mode: payload.mode,
         question: payload.question,
@@ -256,6 +296,32 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         local: false,
       });
     } catch (e) {
+      if (!ctl.signal.aborted) {
+        setHealth(navigator.onLine ? "Cloud unavailable" : "Offline");
+        stream({
+          question: payload.question,
+          answer: "Checking for on-device AI…",
+        });
+        const fallback = new AbortController();
+        const cancel = () => fallback.abort();
+        ctl.signal.addEventListener("abort", cancel, { once: true });
+        const deadline = setTimeout(cancel, 9000);
+        const answer = await deviceReply(payload, fallback.signal).catch(
+          () => "",
+        );
+        clearTimeout(deadline);
+        ctl.signal.removeEventListener("abort", cancel);
+        if (answer && !ctl.signal.aborted && !fallback.signal.aborted) {
+          add({
+            mode: payload.mode,
+            question: payload.question,
+            answer,
+            local: true,
+            device: true,
+          });
+          return;
+        }
+      }
       if (ctl.signal.aborted && ctl.signal.reason !== "timeout") {
         type(payload.question);
         attach(payload.context);
@@ -268,6 +334,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
           payload,
         );
     } finally {
+      clearTimeout(slow);
       pending.current = null;
       clearTimeout(timer);
       stream(null);
@@ -339,7 +406,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         </div>
         <div className="aiTitle">
           <strong>CareerLens AI</strong>
-          <small>Free models · Local fallback</small>
+          <small>{health}</small>
         </div>
         <Icon name="New conversation" disabled={!!progress} onClick={reset}>
           <Plus />
@@ -547,8 +614,20 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
             <p>
               OpenRouter and a free model provider will process the text below.
               Check for personal details. Automatic removal can miss names and
-              addresses.
+              addresses. If cloud chat fails, a compatible installed browser
+              model may answer locally in English.
             </p>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!draft.retry}
+                onChange={(e) =>
+                  setDraft({ ...draft, retry: e.target.checked })
+                }
+              />
+              Allow one retry with another free provider through OpenRouter if
+              no answer starts.
+            </label>
             <small>
               {tasks[draft.mode][0]} · {draft.language}
             </small>
@@ -635,8 +714,12 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               <article key={i}>
                 <div className="aiMine">{t.question}</div>
                 <small>
-                  {t.local ? "Local guidance" : "CareerLens AI"} ·{" "}
-                  {tasks[t.mode][0]}
+                  {t.device
+                    ? "On-device AI"
+                    : t.local
+                      ? "Local guidance"
+                      : "CareerLens AI"}{" "}
+                  · {tasks[t.mode][0]}
                 </small>
                 <Formatted text={t.answer} />
                 <div className="row">
@@ -743,7 +826,10 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               <>
                 <div className="aiMine">{progress.question}</div>
                 <div role="status">
-                  {progress.answer || "Waiting for a free model…"}
+                  {progress.answer ||
+                    (waiting
+                      ? "Still waiting for free AI. You can stop and edit your question."
+                      : "Waiting for a free model…")}
                 </div>
               </>
             )}
@@ -828,6 +914,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                 {context.length}/5000 characters · Edit or clear before sending
               </small>
             </details>
+            {previous?.context && !context && !progress && (
+              <button type="button" onClick={() => attach(previous.context)}>
+                Reuse last reference
+              </button>
+            )}
             {turns.length > 0 && (
               <label className="check">
                 <input
@@ -835,7 +926,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   checked={include}
                   onChange={() => toggle(!include)}
                 />
-                Include up to 3 earlier AI exchanges
+                Include up to 6 earlier AI exchanges
               </label>
             )}
             <div className="aiInput">

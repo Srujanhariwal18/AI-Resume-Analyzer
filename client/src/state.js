@@ -49,6 +49,7 @@ export const schema = z.object({
             question: z.string().max(2000),
             answer: z.string().max(12000),
             local: z.boolean(),
+            device: z.literal(true).optional(),
           }),
         )
         .max(12),

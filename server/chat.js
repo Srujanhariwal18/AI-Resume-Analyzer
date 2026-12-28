@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { Router } from "express";
 import { z } from "zod";
 import { route, database, fail, limit, quota } from "./security.js";
@@ -62,7 +63,8 @@ export const chatInput = z
           })
           .strict(),
       )
-      .max(3),
+      .max(6),
+    retry: z.boolean().default(false),
     consent: z.literal(true),
   })
   .strict();
@@ -72,12 +74,12 @@ const token = () =>
   ["OpenRouter", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
     .map((k) => process.env[k]?.trim())
     .find((v) => v?.startsWith("sk-or-"));
-// Select once per submission. Never replay a visitor's data automatically.
+// Only server-selected free routes. Try a different provider before another Gemma size.
 export function createFreeRouter() {
   const models = [
     "google/gemma-4-26b-a4b-it:free",
-    "google/gemma-4-31b-it:free",
     "z-ai/glm-5.3:free",
+    "google/gemma-4-31b-it:free",
   ];
   const until = new Map();
   return {
@@ -193,9 +195,31 @@ export async function providerLimit(upstream) {
         : "Free models are busy. Try again later.",
   };
 }
+let lastCheck;
+function report(state) {
+  lastCheck = { state, at: Date.now() };
+}
+export function retryDelay(status, limit) {
+  if (
+    status === 429 &&
+    (limit?.code !== "provider_busy" || limit.retryAfter > 8)
+  )
+    return null;
+  if (![404, 429, 502, 503, 504].includes(status)) return null;
+  return (
+    1000 * Math.max(1, limit?.retryAfter || 1) + Math.floor(Math.random() * 400)
+  );
+}
 const chat = Router();
 chat.get("/status", (_, res) =>
-  res.json({ configured: !!token(), model: router.select(), dailyLimit: 40 }),
+  res
+    .set("Cache-Control", "no-store")
+    .json({
+      configured: !!token(),
+      model: router.select(),
+      dailyLimit: 40,
+      lastCheck,
+    }),
 );
 chat.post(
   "/",
@@ -210,61 +234,100 @@ chat.post(
     const release = await quota("coach:" + req.ip, 20);
 
     const controller = new AbortController();
-    let activeModel;
-    const timer = setTimeout(() => {
-      if (activeModel) router.busy(activeModel);
-      controller.abort();
-    }, 65000);
+
     res.on("close", () => controller.abort());
     let complete = false;
     try {
-      await quota("coach-global", 40);
-      const payload = buildRequest(req.input);
-      activeModel = payload.model;
-      const upstream = await fetch(
-        "https://openrouter.ai/api/v1/chat/completions",
-        {
-          method: "POST",
-          redirect: "error",
-          headers: {
-            Authorization: "Bearer " + token(),
-            "Content-Type": "application/json",
-            "X-Title": "CareerLens",
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        },
-      );
-      if (!upstream.ok) {
-        console.warn("CareerLens free assistant HTTP", upstream.status);
-        if ([401, 402, 403].includes(upstream.status))
-          throw fail(
-            503,
-            "Free provider access is restricted. Check key permissions and account limits.",
+      for (let i = 0; i < (req.input.retry ? 2 : 1); i++) {
+        if (controller.signal.aborted) return;
+        await quota("coach-global", 40);
+        const payload = buildRequest(req.input);
+        const attempt = new AbortController();
+        const stop = () => attempt.abort();
+        controller.signal.addEventListener("abort", stop, { once: true });
+        let timer = setTimeout(stop, 18000);
+        let delay = null;
+        try {
+          controller.signal.throwIfAborted();
+          const upstream = await fetch(
+            "https://openrouter.ai/api/v1/chat/completions",
+            {
+              method: "POST",
+              redirect: "error",
+              headers: {
+                Authorization: "Bearer " + token(),
+                "Content-Type": "application/json",
+                "X-Title": "CareerLens",
+              },
+              body: JSON.stringify(payload),
+              signal: attempt.signal,
+            },
           );
-        if ([404, 502, 503, 504].includes(upstream.status))
+          if (!upstream.ok) {
+            const status = upstream.status;
+            const info = status === 429 ? await providerLimit(upstream) : null;
+            delay = retryDelay(status, info);
+            if (
+              [404, 502, 503, 504].includes(status) ||
+              info?.code === "provider_busy"
+            )
+              router.busy(payload.model, info?.retryAfter);
+            report(info?.code || "unavailable");
+            if (
+              i === 0 &&
+              req.input.retry &&
+              delay !== null &&
+              router.select() !== payload.model
+            ) {
+              // No generated text has been forwarded. Respect provider backoff.
+            } else if (info) {
+              if (info.retryAfter)
+                res.set("Retry-After", String(info.retryAfter));
+              return res.status(429).json(info);
+            } else
+              throw fail(
+                503,
+                [401, 402, 403].includes(status)
+                  ? "Free provider access is restricted. Check key permissions and account limits."
+                  : "No free response available right now.",
+              );
+          } else {
+            let started = false;
+            for await (const text of parseReply(upstream.body)) {
+              if (res.destroyed) return;
+              if (!started) {
+                started = true;
+                clearTimeout(timer);
+                timer = setTimeout(stop, 27000);
+                res.type("application/x-ndjson").set("X-Accel-Buffering", "no");
+              }
+              res.write(JSON.stringify({ text }) + "\n");
+            }
+            complete = true;
+            report("online");
+            return res.end('{"done":true}\n');
+          }
+        } catch (err) {
+          if (controller.signal.aborted || err.publicStatus) throw err;
           router.busy(payload.model);
-        if (upstream.status === 404)
-          throw fail(503, "No free endpoints meet the privacy settings.");
-        if (upstream.status === 400)
-          throw fail(503, "Free provider rejected the request format.");
-        if (upstream.status === 429) {
-          const limit = await providerLimit(upstream);
-          if (limit.code === "provider_busy")
-            router.busy(payload.model, limit.retryAfter);
-          if (limit.retryAfter)
-            res.set("Retry-After", String(limit.retryAfter));
-          return res.status(429).json(limit);
+          report(attempt.signal.aborted ? "timeout" : "unavailable");
+          if (
+            i ||
+            !req.input.retry ||
+            res.headersSent ||
+            router.select() === payload.model
+          )
+            throw attempt.signal.aborted
+              ? fail(504, "Free model timed out.")
+              : err;
+          delay = retryDelay(503);
+        } finally {
+          clearTimeout(timer);
+          controller.signal.removeEventListener("abort", stop);
+          attempt.abort();
         }
-        throw fail(503, "No free response available right now.");
+        await pause(delay, undefined, { signal: controller.signal });
       }
-      res.type("application/x-ndjson").set("X-Accel-Buffering", "no");
-      for await (const text of parseReply(upstream.body)) {
-        if (res.destroyed) return;
-        res.write(JSON.stringify({ text }) + "\n");
-      }
-      complete = true;
-      res.end('{"done":true}\n');
     } catch (err) {
       if (res.destroyed) return;
       if (res.headersSent) return res.end('{"error":"Incomplete reply"}\n');
@@ -274,7 +337,7 @@ chat.post(
         : fail(503, "Free assistant unavailable. Try again later.");
     } finally {
       if (!complete) await release().catch(() => {});
-      clearTimeout(timer);
+
       controller.abort();
     }
   }),

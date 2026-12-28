@@ -61,7 +61,7 @@ test("assistant requires review, filters private details, handles all tasks and 
     await expect(button(dialog, "Regenerate reply")).toBeVisible();
   }
   expect(calls.length).toBe(modes.length);
-  expect(calls.at(-1).history.length).toBe(3);
+  expect(calls.at(-1).history.length).toBe(6);
   await click(dialog, "New conversation");
   await click(dialog, "Chat history");
   await expect(button(dialog, "Export conversation")).toBeVisible();
@@ -169,4 +169,56 @@ test("each task has useful local guidance without sending chat requests", async 
   }
   expect(tips.size).toBe(17);
   expect(requests).toBe(0);
+});
+
+test("cloud status, retry choice, local AI and explicit reference reuse", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() =>
+    Object.defineProperty(window, "LanguageModel", {
+      configurable: true,
+      value: {
+        availability: async () => "available",
+        create: async () => ({
+          prompt: async () => "Practice explaining your planner.",
+          destroy() {},
+        }),
+      },
+    }),
+  );
+  await p.route("**/api/chat/status", (r) =>
+    r.fulfill({
+      json: {
+        configured: true,
+        lastCheck: { state: "provider_busy", at: Date.now() },
+      },
+    }),
+  );
+  let body;
+  await p.route("**/api/chat", (r) => {
+    body = r.request().postDataJSON();
+    return r.fulfill({ status: 504 });
+  });
+  await p.goto("/");
+  await click(p, "Ask AI");
+  await expect(p.getByText("Cloud busy", { exact: true })).toBeVisible();
+  await p.getByLabel("Ask CareerLens").fill("How do I present this project?");
+  await click(p, "Review message");
+  await p
+    .getByLabel("Reference text (optional)")
+    .fill("A planner for 25 students");
+  await p.getByLabel(/Allow one retry/).uncheck();
+  await click(p, "Send to OpenRouter");
+  await expect(p.getByText("Practice explaining your planner.")).toBeVisible();
+  expect(body.retry).toBe(false);
+  await expect(p.locator(".assistant article small").first()).toContainText(
+    "On-device AI",
+  );
+  await click(p, "Reuse last reference");
+  await p.getByLabel("Ask CareerLens").fill("Give another suggestion");
+  await click(p, "Review message");
+  await expect(p.getByLabel("Reference text (optional)")).toHaveValue(
+    "A planner for 25 students",
+  );
+  await expect(p.getByText("Practice explaining your planner.")).toHaveCount(0);
 });
