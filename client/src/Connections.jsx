@@ -1,9 +1,26 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { BASE_URL } from "./api";
 export default function Connections() {
   const [note, set] = useState(""),
     [busy, wait] = useState(false);
+  const [expiry, setExpiry] = useState(0);
+  useEffect(() => {
+    if (!expiry) return;
+    function expire() {
+      if (Date.now() >= expiry) {
+        set("AI check expired. Check again for the latest result.");
+        setExpiry(0);
+      }
+    }
+    const timer = setTimeout(expire, Math.max(0, expiry - Date.now()) + 20);
+    document.addEventListener("visibilitychange", expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+    };
+  }, [expiry]);
   async function checkAI() {
+    setExpiry(0);
     wait(true);
     set("Checking AI configuration…");
     try {
@@ -23,8 +40,16 @@ export default function Connections() {
           "OpenRouter could not verify the key right now. Try again later.",
       }[info.state];
       if (!message) throw Error();
+      const timestamp = info.checkedAt
+        ? new Date(info.checkedAt).toLocaleString()
+        : "";
+      setExpiry(Date.now() + 30000);
       set(
         message +
+          (info.formatWarning
+            ? " The value appears incomplete or contains formatting. Paste the full secret, not its masked preview."
+            : "") +
+          (timestamp ? " Checked " + timestamp + "." : "") +
           (info.variable ? " Active variable · " + info.variable + "." : "") +
           (info.multiple
             ? " Multiple key variables detected. Only the active one is used."
@@ -37,6 +62,7 @@ export default function Connections() {
     }
   }
   async function check() {
+    setExpiry(0);
     wait(true);
     set("Waiting for server…");
     try {
@@ -67,6 +93,7 @@ export default function Connections() {
     }
   }
   async function install(lang) {
+    setExpiry(0);
     wait(true);
     set("Saving language files…");
     try {

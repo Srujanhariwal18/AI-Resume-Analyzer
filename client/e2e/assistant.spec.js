@@ -319,3 +319,26 @@ test("settings distinguishes a rejected key and warns about duplicates without s
   ).toBeVisible();
   expect(requests).toBe(0);
 });
+
+test("an accepted key result expires instead of staying on screen", async ({
+  page: p,
+}) => {
+  await p.clock.install();
+  await p.route("**/api/chat/verify", (r) =>
+    r.fulfill({
+      json: {
+        state: "accepted",
+        variable: "OpenRouter",
+        checkedAt: Date.now(),
+      },
+    }),
+  );
+  await p.goto("/#settings");
+  await click(p, "Check AI configuration");
+  await expect(
+    p.getByText(/OpenRouter accepted the key.*Checked/),
+  ).toBeVisible();
+  await p.clock.fastForward(31000);
+  await expect(p.getByText(/AI check expired/)).toBeVisible();
+  await expect(p.getByText(/OpenRouter accepted the key/)).toHaveCount(0);
+});

@@ -74,6 +74,7 @@ export const normalizeKey = (value) =>
     ?.trim()
     .replace(/^["'](.*)["']$/, "$1")
     .replace(/^Bearer\s+/i, "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
     .trim();
 const keyNames = [
   "OPENROUTER_API_KEY",
@@ -246,6 +247,16 @@ export function retryDelay(status, limit) {
 const chat = Router();
 // Explicit diagnostics never send chat content or expose the upstream account response.
 let verification;
+function checkedKey(key) {
+  if (
+    !verification ||
+    verification.key !== key ||
+    Date.now() - verification.at >= 30000
+  ) {
+    verification = { key, at: Date.now(), result: verifyKey(key) };
+  }
+  return verification;
+}
 async function verifyKey(key) {
   try {
     const response = await fetch("https://openrouter.ai/api/v1/key", {
@@ -269,21 +280,30 @@ chat.get(
     res.set("Cache-Control", "no-store");
     if (!keys.length) return res.json({ state: "missing" });
     const key = token();
-    if (
-      !verification ||
-      verification.key !== key ||
-      Date.now() - verification.at >= 30000
-    ) {
-      verification = { key, at: Date.now(), result: verifyKey(key) };
+    let check = checkedKey(key);
+    let state = await check.result;
+    if (verification !== check && verification?.key === key) {
+      check = verification;
+      state = await check.result;
     }
-    const state = await verification.result;
     if (
       state === "accepted" &&
       lastCheck?.state === "key_rejected" &&
-      lastCheck.at <= verification.at
+      lastCheck.at <= check.at
     )
       lastCheck = undefined;
-    return res.json({ state, variable: keys[0], multiple: keys.length > 1 });
+    if (state === "rejected" && (!lastCheck || lastCheck.at < check.at))
+      lastCheck = { state: "key_rejected", at: check.at };
+    const malformed =
+      state === "rejected" &&
+      (/\s|\*|\.\.|…|•|["']/.test(key) || key.length < 30);
+    return res.json({
+      state,
+      variable: keys[0],
+      multiple: keys.length > 1,
+      checkedAt: check.at,
+      ...(malformed ? { formatWarning: true } : {}),
+    });
   }),
 );
 chat.get("/status", (_, res) =>
@@ -299,10 +319,12 @@ chat.post(
   limit(3),
   route(async (req, res, next) => {
     req.input = chatInput.parse(req.body);
-    if (!token()) throw fail(503, "Cloud assistant is not configured.");
+    const key = token();
+    if (!key) throw fail(503, "Cloud assistant is not configured.");
     if (
       lastCheck?.state === "key_rejected" &&
-      Date.now() - lastCheck.at < 60000
+      verification?.key === key &&
+      (await checkedKey(key).result) === "rejected"
     )
       return res.status(503).json({
         code: "key_rejected",
@@ -321,7 +343,7 @@ chat.post(
     try {
       for (let i = 0; i < (req.input.retry ? 2 : 1); i++) {
         if (controller.signal.aborted) return;
-        await quota("coach-global", 40);
+        const releaseAttempt = await quota("coach-global", 40);
         const payload = buildRequest(req.input);
         const attempt = new AbortController();
         const stop = () => attempt.abort();
@@ -349,6 +371,14 @@ chat.post(
             if ([401, 402, 403].includes(status)) {
               const code = await accessReason(upstream);
               report(code);
+              if (status === 401) {
+                verification = {
+                  key: token(),
+                  at: lastCheck.at,
+                  result: Promise.resolve("rejected"),
+                };
+                await releaseAttempt().catch(() => {});
+              }
               return res
                 .status(503)
                 .json({ code, error: "OpenRouter declined this request." });
@@ -387,6 +417,7 @@ chat.post(
             }
             complete = true;
             report("online");
+            verification = undefined;
             return res.end('{"done":true}\n');
           }
         } catch (err) {

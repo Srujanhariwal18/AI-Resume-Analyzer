@@ -341,6 +341,10 @@ test("career assistant enforces consent, free-only routing and streamed output",
     for (let i = 0; i < 2; i++)
       await api
         .get("/api/chat/verify")
+        .expect((res) => {
+          assert.ok(Number.isFinite(res.body.checkedAt));
+          delete res.body.checkedAt;
+        })
         .expect(200, {
           state: "accepted",
           variable: "OpenRouter",
@@ -351,12 +355,22 @@ test("career assistant enforces consent, free-only routing and streamed output",
     global.fetch = async () => new Response("secret", { status: 401 });
     await api
       .get("/api/chat/verify")
+      .expect((res) => {
+        assert.ok(Number.isFinite(res.body.checkedAt));
+        delete res.body.checkedAt;
+      })
       .expect(200, {
         state: "rejected",
         variable: "OPENROUTER_API_KEY",
         multiple: true,
+        formatWarning: true,
       });
     delete process.env.OPENROUTER_API_KEY;
+    global.fetch = async () => Response.json({ data: { label: "private" } });
+    await api
+      .get("/api/chat/verify")
+      .set("X-Forwarded-For", "127.0.0.18")
+      .expect(200);
     await api.get("/api/chat/status").expect(200, {
       configured: true,
       model: "google/gemma-4-26b-a4b-it:free",
@@ -436,6 +450,23 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .send({ ...payload, retry: true })
       .expect(429);
     assert.equal(tried.length, 3);
+    let hits = 0;
+    global.fetch = async () => {
+      hits++;
+      return new Response("private", { status: 401 });
+    };
+    for (let i = 0; i < 2; i++)
+      await api
+        .post("/api/chat")
+        .set("X-Forwarded-For", "127.0.0.22")
+        .send(payload)
+        .expect(503);
+    const failed = await api
+      .get("/api/chat/verify")
+      .set("X-Forwarded-For", "127.0.0.18")
+      .expect(200);
+    assert.equal(failed.body.state, "rejected");
+    assert.equal(hits, 1);
   } finally {
     global.fetch = old;
     if (alias !== undefined) process.env.OpenRouter = alias;
