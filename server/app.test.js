@@ -183,7 +183,10 @@ test("role keyword coverage and fact-preserving suggestions", async () => {
 test("shared quota charges comparison units", async () => {
   const { quota } = await import("./security.js");
   await quota("test", 2, 2);
-  await assert.rejects(quota("test", 2), (e) => e.publicStatus === 429);
+  await assert.rejects(
+    quota("test", 2),
+    (e) => e.publicStatus === 429 && e.retryAfter > 0 && e.retryAfter <= 86400,
+  );
 });
 
 test("readiness uses built-in rules", async () => {
@@ -390,6 +393,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       const body = JSON.parse(options.body);
       assert.equal(body.model, "google/gemma-4-26b-a4b-it:free");
       assert.equal(body.models, undefined);
+      assert.equal(body.reasoning.enabled, false);
       assert.match(
         body.messages[0].content,
         /Never infer priority, proficiency, tools, methods or results/,
@@ -554,4 +558,18 @@ test("normalizes pasted backend keys without changing the token", async () => {
   const { normalizeKey } = await import("./chat.js");
   assert.equal(normalizeKey('  "Bearer sk-or-test" '), "sk-or-test");
   assert.equal(normalizeKey(undefined), undefined);
+});
+
+test("prefer a successful free route until a busy signal or expiry", async () => {
+  const { createFreeRouter } = await import("./chat.js");
+  const routes = createFreeRouter();
+  const first = routes.select(0);
+  routes.succeeded("openrouter/free", 1);
+  assert.equal(routes.select(30000), "openrouter/free");
+  routes.busy("openrouter/free", 5, 30001);
+  assert.equal(routes.select(30002), first);
+  routes.succeeded("openrouter/free", 40000);
+  assert.equal(routes.select(340001), first);
+  routes.succeeded("paid", 340002);
+  assert.equal(routes.select(340003), first);
 });

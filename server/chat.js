@@ -103,13 +103,20 @@ export function createFreeRouter() {
     "google/gemma-4-31b-it:free",
   ];
   const until = new Map();
+  let preferred;
   return {
     select(now = Date.now()) {
+      if (preferred && preferred.expires > now) return preferred.model;
       return (
         models.find((id) => (until.get(id) || 0) <= now) ?? "openrouter/free"
       );
     },
+    succeeded(model, now = Date.now()) {
+      if (models.includes(model) || model === "openrouter/free")
+        preferred = { model, expires: now + 300000 };
+    },
     busy(id, seconds, now = Date.now()) {
+      if (preferred?.model === id) preferred = undefined;
       if (models.includes(id))
         until.set(
           id,
@@ -130,6 +137,7 @@ export function buildRequest({ mode, question, language, context, history }) {
       data_collection: "deny",
     },
     stream: true,
+    reasoning: { enabled: false },
     max_tokens: 2400,
 
     messages: [
@@ -348,7 +356,9 @@ chat.post(
         const attempt = new AbortController();
         const stop = () => attempt.abort();
         controller.signal.addEventListener("abort", stop, { once: true });
-        let timer = setTimeout(stop, 18000);
+        // Allow a slow final route to start, leaving time to finish before the browser deadline.
+        const firstByteMs = !req.input.retry ? 44000 : i === 0 ? 16000 : 28000;
+        let timer = setTimeout(stop, firstByteMs);
         let delay = null;
         try {
           controller.signal.throwIfAborted();
@@ -407,6 +417,7 @@ chat.post(
             let started = false;
             for await (const text of parseReply(upstream.body)) {
               if (res.destroyed) return;
+              if (!started && !text.trim()) continue;
               if (!started) {
                 started = true;
                 clearTimeout(timer);
@@ -416,6 +427,7 @@ chat.post(
               res.write(JSON.stringify({ text }) + "\n");
             }
             complete = true;
+            router.succeeded(payload.model);
             report("online");
             verification = undefined;
             return res.end('{"done":true}\n');

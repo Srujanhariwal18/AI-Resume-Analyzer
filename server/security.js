@@ -55,7 +55,12 @@ export async function quota(key, max, cost = 1, period = 86400000) {
     { upsert: true, returnDocument: "after" },
   );
   if (counter.count > max)
-    throw fail(429, "Usage limit reached. Try again later.");
+    throw Object.assign(fail(429, "Usage limit reached. Try again later."), {
+      retryAfter: Math.max(
+        1,
+        Math.ceil(((bucket + 1) * period - Date.now()) / 1000),
+      ),
+    });
   // Release a failed reservation only in the original time bucket.
   return () =>
     Usage.updateOne(

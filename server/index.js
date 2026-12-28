@@ -88,6 +88,16 @@ app.use((err, req, res, next) => {
     console.error(
       JSON.stringify({ id: res.get("X-Request-Id"), status, type: err.name }),
     );
+  if (
+    status === 429 &&
+    err.retryAfter &&
+    req.originalUrl.split("?")[0] === "/api/chat"
+  ) {
+    res.set("Retry-After", String(err.retryAfter));
+    return res
+      .status(429)
+      .json({ error: message, code: "chat_daily", retryAfter: err.retryAfter });
+  }
   res.status(status).json({ error: message });
 });
 if (!process.env.VERCEL && process.env.NODE_ENV !== "test") {
