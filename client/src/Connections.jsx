@@ -1,4 +1,3 @@
-import { cloudIssues } from "./assistant";
 import { useState } from "react";
 import { BASE_URL } from "./api";
 export default function Connections() {
@@ -8,23 +7,28 @@ export default function Connections() {
     wait(true);
     set("Checking AI configuration…");
     try {
-      const r = await fetch(BASE_URL + "/chat/status", {
+      const r = await fetch(BASE_URL + "/chat/verify", {
         cache: "no-store",
         signal: AbortSignal.timeout(65000),
       });
       if (!r.ok) throw Error();
       const info = await r.json();
-      const reason = cloudIssues[info.lastCheck?.state];
+      const message = {
+        accepted:
+          "OpenRouter accepted the key. Free model availability can still vary.",
+        rejected:
+          "OpenRouter rejected the key. Update the backend variable on Render and redeploy.",
+        missing: "No usable OpenRouter key detected on the server.",
+        unknown:
+          "OpenRouter could not verify the key right now. Try again later.",
+      }[info.state];
+      if (!message) throw Error();
       set(
-        reason
-          ? "Last cloud check · " +
-              reason +
-              ". Check the Render backend and OpenRouter account."
-          : info.configured
-            ? "OpenRouter key detected · Free models only · Shared daily cap of " +
-              info.dailyLimit +
-              " attempts. Model availability can vary."
-            : "Cloud AI is not configured. Local suggestions remain available.",
+        message +
+          (info.variable ? " Active variable · " + info.variable + "." : "") +
+          (info.multiple
+            ? " Multiple key variables detected. Only the active one is used."
+            : ""),
       );
     } catch {
       set("Could not check AI availability. Try later.");

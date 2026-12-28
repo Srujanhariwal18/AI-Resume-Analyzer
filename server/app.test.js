@@ -328,7 +328,35 @@ test("career assistant enforces consent, free-only routing and streamed output",
     delete process.env.OPENROUTER_API_KEY;
     delete process.env.OpenRouter;
     await api.post("/api/chat").send(payload).expect(503);
+    await api.get("/api/chat/verify").expect(200, { state: "missing" });
     process.env.OpenRouter = "sk-or-test-alias";
+    let checks = 0;
+    global.fetch = async (url, options) => {
+      checks++;
+      assert.equal(url, "https://openrouter.ai/api/v1/key");
+      assert.equal(options.headers.Authorization, "Bearer sk-or-test-alias");
+      assert.equal(options.redirect, "error");
+      return Response.json({ data: { label: "private", usage: 123 } });
+    };
+    for (let i = 0; i < 2; i++)
+      await api
+        .get("/api/chat/verify")
+        .expect(200, {
+          state: "accepted",
+          variable: "OpenRouter",
+          multiple: false,
+        });
+    assert.equal(checks, 1);
+    process.env.OPENROUTER_API_KEY = "sk-or-test-bad";
+    global.fetch = async () => new Response("secret", { status: 401 });
+    await api
+      .get("/api/chat/verify")
+      .expect(200, {
+        state: "rejected",
+        variable: "OPENROUTER_API_KEY",
+        multiple: true,
+      });
+    delete process.env.OPENROUTER_API_KEY;
     await api.get("/api/chat/status").expect(200, {
       configured: true,
       model: "google/gemma-4-26b-a4b-it:free",

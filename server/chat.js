@@ -75,16 +75,25 @@ export const normalizeKey = (value) =>
     .replace(/^["'](.*)["']$/, "$1")
     .replace(/^Bearer\s+/i, "")
     .trim();
-const token = () =>
-  [
-    "OPENROUTER_API_KEY",
-    "OpenRouter",
-    "OPEN_ROUTER_API_KEY",
-    "OPENROUTER_KEY",
-    "OPENROUTER_APIKEY",
-  ]
-    .map((k) => normalizeKey(process.env[k]))
-    .find((v) => v?.startsWith("sk-or-"));
+const keyNames = [
+  "OPENROUTER_API_KEY",
+  "OpenRouter",
+  "openrouter",
+  "OPEN_ROUTER_API_KEY",
+  "OPENROUTER_KEY",
+  "OPENROUTER_APIKEY",
+];
+const configuredKeys = () =>
+  keyNames.filter(
+    (k) =>
+      Object.keys(process.env).includes(k) &&
+      normalizeKey(process.env[k])?.startsWith("sk-or-"),
+  );
+const token = () => {
+  const name = configuredKeys()[0];
+  return name ? normalizeKey(process.env[name]) : undefined;
+};
+
 // Only server-selected free routes. Try a different provider before another Gemma size.
 export function createFreeRouter() {
   const models = [
@@ -235,6 +244,48 @@ export function retryDelay(status, limit) {
   );
 }
 const chat = Router();
+// Explicit diagnostics never send chat content or expose the upstream account response.
+let verification;
+async function verifyKey(key) {
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/key", {
+      headers: { Authorization: "Bearer " + key },
+      signal: AbortSignal.timeout(8000),
+      redirect: "error",
+    });
+    if (response.status === 401) return "rejected";
+    if (response.ok && (await response.json())?.data?.label !== undefined)
+      return "accepted";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+chat.get(
+  "/verify",
+  limit(4),
+  route(async (_, res) => {
+    const keys = configuredKeys();
+    res.set("Cache-Control", "no-store");
+    if (!keys.length) return res.json({ state: "missing" });
+    const key = token();
+    if (
+      !verification ||
+      verification.key !== key ||
+      Date.now() - verification.at >= 30000
+    ) {
+      verification = { key, at: Date.now(), result: verifyKey(key) };
+    }
+    const state = await verification.result;
+    if (
+      state === "accepted" &&
+      lastCheck?.state === "key_rejected" &&
+      lastCheck.at <= verification.at
+    )
+      lastCheck = undefined;
+    return res.json({ state, variable: keys[0], multiple: keys.length > 1 });
+  }),
+);
 chat.get("/status", (_, res) =>
   res.set("Cache-Control", "no-store").json({
     configured: !!token(),
@@ -253,12 +304,10 @@ chat.post(
       lastCheck?.state === "key_rejected" &&
       Date.now() - lastCheck.at < 60000
     )
-      return res
-        .status(503)
-        .json({
-          code: "key_rejected",
-          error: "OpenRouter declined this request.",
-        });
+      return res.status(503).json({
+        code: "key_rejected",
+        error: "OpenRouter declined this request.",
+      });
     next();
   }),
   database,
