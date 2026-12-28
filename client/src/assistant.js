@@ -326,7 +326,7 @@ export async function ask(payload, signal, append) {
           : " Try again later.";
       const cause =
         info?.code === "chat_daily"
-          ? "Daily chat allowance reached."
+          ? "Free daily chat allowance reached."
           : info?.code === "daily"
             ? "Free daily provider allowance reached."
             : ["provider_busy", "provider_limit"].includes(info?.code)

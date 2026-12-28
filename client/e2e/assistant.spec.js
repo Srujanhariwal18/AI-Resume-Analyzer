@@ -342,3 +342,23 @@ test("an accepted key result expires instead of staying on screen", async ({
   await expect(p.getByText(/AI check expired/)).toBeVisible();
   await expect(p.getByText(/OpenRouter accepted the key/)).toHaveCount(0);
 });
+
+test("daily cap tells visitors when free chat resets", async ({ page: p }) => {
+  await p.route("**/api/chat", (r) =>
+    r.fulfill({ status: 429, json: { code: "chat_daily", retryAfter: 3600 } }),
+  );
+  await p.addInitScript(() =>
+    Object.defineProperty(window, "LanguageModel", {
+      value: undefined,
+      configurable: true,
+    }),
+  );
+  await p.goto("/");
+  await click(p, "Ask AI");
+  await click(p, "ATS review");
+  await click(p, "Review message");
+  await click(p, "Send to OpenRouter");
+  await expect(
+    p.getByText(/Free daily chat allowance reached.*Try after/),
+  ).toBeVisible();
+});
