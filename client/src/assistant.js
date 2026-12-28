@@ -393,3 +393,18 @@ export function parseDraft(text) {
   }
   return result;
 }
+
+// A review aid, not a factuality guarantee. Ignore numbered list markers.
+export function claimsToCheck(text, source) {
+  const tokens = (value) =>
+    value
+      .toLowerCase()
+      .replace(/^\s*\d+[.)]\s+/gm, "")
+      .match(
+        /\b\d[\d,]*(?:\.\d+)?(?:%|\+|x\b)?|\b(?:expert|senior|leadership|advanced|certified|specialist|fluent|award-winning)\b/g,
+      ) || [];
+  const evidence = new Set(tokens(source));
+  return [...new Set(tokens(text))]
+    .filter((word) => !evidence.has(word))
+    .slice(0, 12);
+}

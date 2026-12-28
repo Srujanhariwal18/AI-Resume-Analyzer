@@ -1,3 +1,4 @@
+import { claimsToCheck } from "./assistant";
 import { localPrompt } from "./localPrompt";
 import { tasks, offlineTip, splitProfile, parseDraft } from "./assistant.js";
 import { it, expect } from "vitest";
@@ -76,4 +77,13 @@ it("keeps job requirements out of local applicant claims", () => {
     /inventory/,
   );
   expect(localPrompt({ ...input, mode: "match" }).user).toMatch(/Kotlin/);
+});
+
+it("flags unverified metrics and expertise without counting list markers", () => {
+  expect(
+    claimsToCheck(
+      "1. Expert in React with 25 users and 10% growth",
+      "React project with 25 users",
+    ),
+  ).toEqual(["expert", "10%"]);
 });

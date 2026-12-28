@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  claimsToCheck,
   splitProfile,
   parseDraft,
   tasks,
@@ -173,6 +174,32 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   const chats = data.chats || [],
     turns = chats[0] || [],
     last = turns.at(-1);
+  const [confirmed, confirmClaims] = useState(false);
+  const sourceText = last
+    ? [
+        last.question,
+        previous?.question === last.question ? previous.context : "",
+      ].join("\n")
+    : "";
+  const flags =
+    last &&
+    (!last.local || last.device) &&
+    [
+      "resume",
+      "summary",
+      "bullets",
+      "projects",
+      "linkedin",
+      "letter",
+      "email",
+    ].includes(last.mode)
+      ? claimsToCheck(
+          panel === "apply"
+            ? edit + " " + (last.mode === "linkedin" ? headline : "")
+            : last.answer,
+          sourceText,
+        )
+      : [];
   const destination = tasks[mode][2];
   const [skipLocal, setSkipLocal] = useState(false);
   const history = include
@@ -622,7 +649,10 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               <input
                 maxLength={160}
                 value={headline}
-                onChange={(e) => setHeadline(e.target.value)}
+                onChange={(e) => {
+                  confirmClaims(false);
+                  setHeadline(e.target.value);
+                }}
                 placeholder="Leave blank to keep the existing headline"
               />
             </label>
@@ -633,12 +663,27 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               rows={12}
               maxLength={last.mode === "linkedin" ? 3000 : 12000}
               value={edit}
-              onChange={(e) => change(e.target.value)}
+              onChange={(e) => {
+                confirmClaims(false);
+                change(e.target.value);
+              }}
             />
           </label>
+          {flags.length > 0 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => confirmClaims(e.target.checked)}
+              />
+              I verified these details missing from the current notes —{" "}
+              {flags.join(", ")}
+            </label>
+          )}
           <button
             className="primary"
             disabled={
+              (flags.length > 0 && !confirmed) ||
               !edit.trim() ||
               (last.mode === "resume" && !Object.keys(parseDraft(edit)).length)
             }
@@ -801,6 +846,12 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   · {tasks[t.mode][0]}
                 </small>
                 <Formatted text={t.answer} />
+                {i === turns.length - 1 && flags.length > 0 && (
+                  <div className="aiNote">
+                    Check these details against your records before using this
+                    draft — {flags.join(", ")}
+                  </div>
+                )}
                 <div className="row">
                   <Icon
                     name="Copy reply"
@@ -871,6 +922,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                       setHeadline(profile.headline);
                       change(profile.bio.slice(0, 3000));
                     }
+                    confirmClaims(false);
                     setPanel("apply");
                   }}
                 >

@@ -264,3 +264,31 @@ test("explicit device mode keeps the reviewed text out of cloud chat", async ({
   await p.getByLabel(/Use on-device AI/).uncheck();
   await expect(p.getByText(/Local project advice/)).toHaveCount(0);
 });
+
+test("unverified claims need review before applying a draft", async ({
+  page: p,
+}) => {
+  await p.route("**/api/chat", (r) =>
+    r.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({ text: "Expert with 10 projects." }) +
+        "\n" +
+        JSON.stringify({ done: true }) +
+        "\n",
+    }),
+  );
+  await p.goto("/");
+  await click(p, "Ask AI");
+  await p.getByLabel("Assistant task").selectOption("summary");
+  await click(p, "Review message");
+  await click(p, "Send to OpenRouter");
+  await click(p, "Review in editor");
+  await expect(button(p, "Apply and open editor")).toBeDisabled();
+  await p.getByLabel(/I verified/).check();
+  await expect(button(p, "Apply and open editor")).toBeEnabled();
+  await p.getByLabel("Suggested text").fill("Expert with 12 projects.");
+  await expect(button(p, "Apply and open editor")).toBeDisabled();
+  await p.getByLabel("Suggested text").fill("Student working on projects.");
+  await expect(button(p, "Apply and open editor")).toBeEnabled();
+});
