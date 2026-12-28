@@ -1,3 +1,4 @@
+import { generateLocal } from "./localModel";
 import { useState, useEffect, useRef } from "react";
 import {
   Sparkles,
@@ -141,6 +142,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   const ref = useRef(),
     scroll = useRef(),
     pending = useRef(null);
+  const device = useRef(null);
+  const [onDevice, setOnDevice] = useState(false);
   const [health, setHealth] = useState("Checking cloud…");
   const [waiting, setWaiting] = useState(false);
   const [wide, expand] = useState(false),
@@ -188,6 +191,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     });
     return () => {
       pending.current?.abort();
+      device.current?.terminate();
+      device.current = null;
       window.speechSynthesis?.cancel();
       d.close();
     };
@@ -281,9 +286,32 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     pending.current = ctl;
     setWaiting(false);
     const slow = setTimeout(() => setWaiting(true), 7000);
-    const timer = setTimeout(() => ctl.abort("timeout"), 82000);
+    const timer = setTimeout(
+      () => ctl.abort("timeout"),
+      onDevice ? 300000 : 82000,
+    );
     stream({ question: payload.question, answer: "" });
     try {
+      if (onDevice) {
+        const update = (answer) =>
+          stream({ question: payload.question, answer });
+        update("Starting local AI…");
+        const answer = await generateLocal(
+          device,
+          payload,
+          tasks[payload.mode][1],
+          ctl.signal,
+          update,
+        );
+        add({
+          mode: payload.mode,
+          question: payload.question,
+          answer,
+          local: true,
+          device: true,
+        });
+        return;
+      }
       if (!navigator.onLine) throw Error("Free cloud chat is offline.");
       const answer = await ask(payload, ctl.signal, (answer) =>
         stream({ question: payload.question, answer }),
@@ -296,7 +324,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         local: false,
       });
     } catch (e) {
-      if (!ctl.signal.aborted) {
+      if (!ctl.signal.aborted && !onDevice) {
         setHealth(navigator.onLine ? "Cloud unavailable" : "Offline");
         stream({
           question: payload.question,
@@ -406,7 +434,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         </div>
         <div className="aiTitle">
           <strong>CareerLens AI</strong>
-          <small>{health}</small>
+          <small>{onDevice ? "On-device mode" : health}</small>
         </div>
         <Icon name="New conversation" disabled={!!progress} onClick={reset}>
           <Plus />
@@ -611,23 +639,45 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         <>
           <div className="aiBody flow">
             <h2>Review before sending</h2>
-            <p>
-              OpenRouter and a free model provider will process the text below.
-              Check for personal details. Automatic removal can miss names and
-              addresses. If cloud chat fails, a compatible installed browser
-              model may answer locally in English.
-            </p>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!!draft.retry}
-                onChange={(e) =>
-                  setDraft({ ...draft, retry: e.target.checked })
-                }
-              />
-              Allow one retry with another free provider through OpenRouter if
-              no answer starts.
-            </label>
+            {navigator.gpu && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={onDevice}
+                  onChange={(e) => setOnDevice(e.target.checked)}
+                />
+                Use on-device AI instead of OpenRouter
+              </label>
+            )}
+            {onDevice ? (
+              <p>
+                Qwen runs on this device. The first use downloads about 300 MB
+                from Hugging Face and GitHub. Requires WebGPU and about 1 GB of
+                graphics memory. The browser may clear cached files. Your
+                message stays here. Only the last two selected exchanges are
+                used.
+              </p>
+            ) : (
+              <>
+                <p>
+                  OpenRouter and a free model provider will process the text
+                  below. Check for personal details. Automatic removal can miss
+                  names and addresses. If cloud chat fails, a compatible
+                  installed browser model may answer locally in English.
+                </p>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!draft.retry}
+                    onChange={(e) =>
+                      setDraft({ ...draft, retry: e.target.checked })
+                    }
+                  />
+                  Allow one retry with another free provider through OpenRouter
+                  if no answer starts.
+                </label>
+              </>
+            )}
             <small>
               {tasks[draft.mode][0]} · {draft.language}
             </small>
@@ -683,7 +733,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               disabled={!draft.question.trim()}
               onClick={send}
             >
-              Send to OpenRouter <ArrowUp />
+              {onDevice ? "Run on device" : "Send to OpenRouter"} <ArrowUp />
             </button>
           </div>
         </>
@@ -777,7 +827,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
             ))}
             {last &&
               !progress &&
-              !last.local &&
+              (!last.local || last.device) &&
               (["resume", "letter", "linkedin"].includes(last.mode) ||
                 fields[last.mode]) && (
                 <button

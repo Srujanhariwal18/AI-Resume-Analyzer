@@ -69,10 +69,21 @@ export const chatInput = z
   })
   .strict();
 // Accept conventional server-side spellings only, never client-prefixed keys.
+export const normalizeKey = (value) =>
+  value
+    ?.trim()
+    .replace(/^["'](.*)["']$/, "$1")
+    .replace(/^Bearer\s+/i, "")
+    .trim();
 const token = () =>
-  process.env.OPENROUTER_API_KEY?.trim() ||
-  ["OpenRouter", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY", "OPENROUTER_APIKEY"]
-    .map((k) => process.env[k]?.trim())
+  [
+    "OPENROUTER_API_KEY",
+    "OpenRouter",
+    "OPEN_ROUTER_API_KEY",
+    "OPENROUTER_KEY",
+    "OPENROUTER_APIKEY",
+  ]
+    .map((k) => normalizeKey(process.env[k]))
     .find((v) => v?.startsWith("sk-or-"));
 // Only server-selected free routes. Try a different provider before another Gemma size.
 export function createFreeRouter() {
@@ -238,6 +249,16 @@ chat.post(
   route(async (req, res, next) => {
     req.input = chatInput.parse(req.body);
     if (!token()) throw fail(503, "Cloud assistant is not configured.");
+    if (
+      lastCheck?.state === "key_rejected" &&
+      Date.now() - lastCheck.at < 60000
+    )
+      return res
+        .status(503)
+        .json({
+          code: "key_rejected",
+          error: "OpenRouter declined this request.",
+        });
     next();
   }),
   database,

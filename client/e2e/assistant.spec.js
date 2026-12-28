@@ -222,3 +222,40 @@ test("cloud status, retry choice, local AI and explicit reference reuse", async 
   );
   await expect(p.getByText("Practice explaining your planner.")).toHaveCount(0);
 });
+
+test("explicit device mode keeps the reviewed text out of cloud chat", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() => {
+    Object.defineProperty(navigator, "gpu", { value: {}, configurable: true });
+    const Worker = window.Worker;
+    window.Worker = class extends Worker {
+      constructor(url, opts) {
+        if (!String(url).includes("device.worker"))
+          return new Worker(url, opts);
+        return new Worker(
+          URL.createObjectURL(
+            new Blob(
+              ['onmessage=()=>postMessage({answer:"Local project advice."})'],
+              { type: "text/javascript" },
+            ),
+          ),
+        );
+      }
+    };
+  });
+  let calls = 0;
+  await p.route("**/api/chat", (r) => {
+    calls++;
+    return r.abort();
+  });
+  await p.goto("/");
+  await click(p, "Ask AI");
+  await p.getByLabel("Ask CareerLens").fill("Project advice");
+  await click(p, "Review message");
+  await p.getByLabel(/Use on-device AI/).check();
+  await expect(p.getByText(/300 MB/)).toBeVisible();
+  await click(p, "Run on device");
+  await expect(p.getByText("Local project advice.")).toBeVisible();
+  expect(calls).toBe(0);
+});

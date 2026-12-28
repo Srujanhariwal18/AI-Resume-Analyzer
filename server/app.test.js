@@ -490,3 +490,9 @@ test("provider access diagnostics disclose only safe categories", async () => {
     );
   }
 });
+
+test("normalizes pasted backend keys without changing the token", async () => {
+  const { normalizeKey } = await import("./chat.js");
+  assert.equal(normalizeKey('  "Bearer sk-or-test" '), "sk-or-test");
+  assert.equal(normalizeKey(undefined), undefined);
+});
