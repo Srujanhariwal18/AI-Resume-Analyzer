@@ -10,7 +10,7 @@ export function Navigate({ pages, go, view }) {
   }
   useEffect(() => {
     function key(e) {
-      if (document.querySelector("dialog.assistant[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         open();
@@ -19,8 +19,15 @@ export function Navigate({ pages, go, view }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const list = Object.entries(pages).filter(([, p]) =>
-    p[0].toLowerCase().includes(term.trim().toLowerCase()),
+  const list = Object.entries(pages).filter(([id, p]) =>
+    (
+      p[0] +
+      " " +
+      id +
+      (id === "discover" ? " x-ray transformation universe timeline" : "")
+    )
+      .toLowerCase()
+      .includes(term.trim().toLowerCase()),
   );
   function choose(id) {
     dialog.current.close();
@@ -36,7 +43,22 @@ export function Navigate({ pages, go, view }) {
       >
         <Search />
       </button>
-      <dialog ref={dialog} className="panel" aria-label="Tool finder">
+      <dialog
+        ref={dialog}
+        className="panel"
+        aria-label="Tool finder"
+        onKeyDown={(e) => {
+          if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+          e.preventDefault();
+          const items = [...dialog.current.querySelectorAll("input,button")];
+          items[
+            (items.indexOf(document.activeElement) +
+              (e.key === "ArrowDown" ? 1 : -1) +
+              items.length) %
+              items.length
+          ].focus();
+        }}
+      >
         <div className="flow">
           <label>
             Search tools
@@ -59,21 +81,23 @@ export function Navigate({ pages, go, view }) {
           <button onClick={() => dialog.current.close()}>Close search</button>
         </div>
       </dialog>
-      <nav className="dock" aria-label="Shortcuts">
-        {["home", "analyze", "build", "jobs", "hub"].map((id, i) => {
-          const Icon = pages[id][1];
-          return (
-            <button
-              key={id}
-              aria-current={view === id ? "page" : undefined}
-              onClick={() => go(id)}
-            >
-              <Icon />
-              {["Home", "Review", "Edit", "Jobs", "Lab"][i]}
-            </button>
-          );
-        })}
-      </nav>
+      {view !== "landing" && (
+        <nav className="dock" aria-label="Shortcuts">
+          {["home", "analyze", "build", "jobs", "hub"].map((id, i) => {
+            const Icon = pages[id][1];
+            return (
+              <button
+                key={id}
+                aria-current={view === id ? "page" : undefined}
+                onClick={() => go(id)}
+              >
+                <Icon />
+                {["Home", "Review", "Edit", "Jobs", "Lab"][i]}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </>
   );
 }
@@ -155,12 +179,13 @@ export function Progress({ data, go, patch }) {
           <label>
             Button color
             <select
-              value={data.accent || "Mint"}
-              onChange={(e) => patch({ accent: e.target.value })}
+              value={data.accent === "Plum" ? "" : data.accent || ""}
+              onChange={(e) => patch({ accent: e.target.value || undefined })}
             >
+              <option value="">Ocean blue</option>
               <option>Mint</option>
               <option>Blue</option>
-              <option>Plum</option>
+              <option value="Orange">Burnt orange</option>
             </select>
           </label>
           <p>

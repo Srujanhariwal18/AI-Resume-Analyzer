@@ -3,8 +3,8 @@
   "short_name": "CareerLens",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f8f8",
-  "theme_color": "#073b36",
+  "background_color": "#fff9e5",
+  "theme_color": "#1054cf",
   "icons": [
     {
       "src": "/icon.svg",

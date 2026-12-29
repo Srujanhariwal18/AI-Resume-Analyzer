@@ -44,6 +44,7 @@ it("opens without sign-in and analyzes text without transmitting it", async () =
   expect(JSON.stringify(set.mock.calls.at(-1)[1])).not.toContain("React");
 });
 it("restores saved application information", async () => {
+  location.hash="#home";
   get.mockResolvedValueOnce({
     ...fresh(),
     audits: [{ name: "Sample", score: 50, date: "2025" }],

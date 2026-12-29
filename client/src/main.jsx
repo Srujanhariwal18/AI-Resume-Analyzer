@@ -2,6 +2,9 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "./index.css";
+import "@fontsource-variable/sora/index.css";
+import "@fontsource-variable/space-grotesk/index.css";
+import "./studio.css";
 import App from "./App";
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker.register("/sw.js").catch(() => {});

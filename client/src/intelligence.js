@@ -424,7 +424,7 @@ const usage = [
   ],
 ];
 const metric =
-  /\b\d+(?:\.\d+)?\s*(?:%|x\b|users?\b|hours?\b|requests?\b|customers?\b|clients?\b|projects?\b|ms\b|seconds?\b|days?\b|teams?\b|people\b)|[$€₹]\d/i;
+  /\b\d+(?:\.\d+)?\s*(?:%|x\b|students?\b|users?\b|hours?\b|requests?\b|customers?\b|clients?\b|projects?\b|ms\b|seconds?\b|days?\b|teams?\b|people\b)|[$€₹]\d/i;
 const action =
   /^(?:[-•*▪]|(?:I )?(?:built|created|managed|improved|led|implemented|developed|designed|reduced|delivered|increased|automated|tested|collaborated|launched|analyzed|mentored|optimized))\s/i;
 export function assess(text, jobs = [], level = "experienced") {

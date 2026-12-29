@@ -59,7 +59,7 @@ export const schema = z.object({
   level: z.enum(["student", "experienced"]).optional(),
   days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(),
   compact: z.boolean().optional(),
-  accent: z.enum(["Mint", "Blue", "Plum"]).optional(),
+  accent: z.enum(["Mint", "Blue", "Plum", "Orange"]).optional(),
   library: z
     .array(z.object({ name: short, resume }))
     .max(10)

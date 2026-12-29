@@ -1,3 +1,6 @@
+import Welcome from "./Welcome";
+import Focus from "./Focus";
+const Discover = lazy(() => import("./Discover"));
 import { Navigate, Progress } from "./Widgets";
 import {
   useEffect,
@@ -47,6 +50,8 @@ const Career = lazy(() => import("./Career"));
 const Settings = lazy(() => import("./Settings"));
 const Hub = lazy(() => import("./Hub"));
 const pages = {
+  landing: ["CareerLens", Sparkles, "CareerLens"],
+  discover: ["Career DNA", BarChart3, "Career DNA"],
   hub: ["Career lab", BarChart3, "Career lab"],
   home: ["Overview", LayoutDashboard, "Your workspace"],
   analyze: ["Resume analyzer", ScanLine, "Resume analyzer"],
@@ -68,8 +73,8 @@ const tools = [
 const current = () =>
   Object.hasOwn(pages, location.hash.slice(1))
     ? location.hash.slice(1)
-    : "home";
-function Home({ data, go, patch, example }) {
+    : "landing";
+function Home({ data, go, patch, example, ask }) {
   const counts = stages.map(
     (stage) => data.jobs.filter((j) => j.stage === stage).length,
   );
@@ -88,13 +93,12 @@ function Home({ data, go, patch, example }) {
             <ScanLine size={17} /> Resume checkup
           </div>
           <h2>
-            How ready is
-            <br />
-            your resume?
+            {data.resume.name.trim()
+              ? "Welcome, " + data.resume.name.trim().split(" ")[0]
+              : "Your next step"}
           </h2>
           <p>
-            Get a readiness score, spot gaps and see what to improve for your
-            next role.
+            {data.track} · {data.jobs.length} tracked applications
           </p>
           <div className="row">
             <button className="primary" onClick={() => go("analyze")}>
@@ -108,6 +112,7 @@ function Home({ data, go, patch, example }) {
           </div>
         </div>
       </section>
+      <Focus {...{ go, data, due, ask }} />
       <Progress data={data} go={go} patch={patch} />
       <div className="bar">
         <h2>Quick tools</h2>
@@ -297,7 +302,10 @@ export default function App() {
     writePref("lens-theme", dark ? "night" : "day");
   }, [dark]);
   useEffect(() => {
-    document.title = pages[view][0] + " · CareerLens";
+    document.title =
+      view === "landing"
+        ? "CareerLens | Resume and career studio"
+        : pages[view][0] + " · CareerLens";
     window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
   }, [view]);
@@ -386,6 +394,28 @@ export default function App() {
     go("analyze");
   }
   const shared = { data, patch, go, review, source, load };
+  if (view === "landing")
+    return (
+      <>
+        <Welcome
+          {...{ main, pages, go, theme, dark, saved }}
+          level={data.level}
+          ask={() => setChat(true)}
+          example={() => review(sample, sampleJob, "Sample resume")}
+        />
+        <button
+          aria-label="Ask AI"
+          className="aiLaunch primary"
+          onClick={() => setChat(true)}
+        >
+          <Sparkles />
+          <span>Ask AI</span>
+        </button>
+        {chat && (
+          <Assistant {...shared} view={view} onClose={() => setChat(false)} />
+        )}
+      </>
+    );
   const renderNav = (id) => {
     const [label, Icon] = pages[id];
     return (
@@ -430,6 +460,7 @@ export default function App() {
         </div>
         <nav>
           {renderNav("home")}
+          {renderNav("discover")}
           <small>Resume studio</small>
           {["analyze", "build", "compare", "portfolio", "letter"].map(
             renderNav,
@@ -468,7 +499,9 @@ export default function App() {
             >
               <Menu />
             </button>
-            <span className="desktop">Workspace</span>
+            <button className="plain desktop" onClick={() => go("landing")}>
+              CareerLens
+            </button>
             <ChevronRight className="desktop" />
             <b>{pages[view][0]}</b>
           </div>
@@ -531,11 +564,14 @@ export default function App() {
           <Suspense fallback={<p role="status">Loading tool…</p>}>
             {view === "home" ? (
               <Home
+                ask={() => setChat(true)}
                 {...shared}
                 example={() => review(sample, sampleJob, "Sample resume")}
               />
             ) : view === "analyze" || view === "compare" ? (
               <Analyzer key={view} {...shared} compare={view === "compare"} />
+            ) : view === "discover" ? (
+              <Discover {...shared} />
             ) : view === "build" ? (
               <Studio {...shared} />
             ) : view === "hub" ? (

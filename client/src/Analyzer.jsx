@@ -166,6 +166,9 @@ function Report({ layout, text, name, jobs, r, transfer, go, patch }) {
           </button>
         </div>
       </div>
+      <button onClick={() => go("discover")}>
+        Explore Resume X-Ray and Career DNA
+      </button>
       <Insights {...{ text, r, jobs, layout }} />
       <div className="split">
         <section className="panel flow">
