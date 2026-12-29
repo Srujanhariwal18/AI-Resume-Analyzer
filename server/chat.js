@@ -106,9 +106,11 @@ export function createFreeRouter() {
   ];
   const until = new Map();
   let preferred;
+  let freeRouterReady = 0;
   return {
     select(now = Date.now()) {
       if (preferred && preferred.expires > now) return preferred.model;
+      if (now >= freeRouterReady) return "openrouter/free";
       return (
         models.find((id) => (until.get(id) || 0) <= now) ?? "openrouter/free"
       );
@@ -118,7 +120,8 @@ export function createFreeRouter() {
       const canSwitch =
         model !== "openrouter/free" ||
         models.some((id) => (until.get(id) || 0) <= now);
-      return retry && canSwitch ? [16000, 28000] : [44000];
+      if (!retry || !canSwitch) return [44000];
+      return [model === "openrouter/free" ? 44000 : 16000, 28000];
     },
     succeeded(model, now = Date.now()) {
       if (models.includes(model) || model === "openrouter/free")
@@ -126,6 +129,11 @@ export function createFreeRouter() {
     },
     busy(id, seconds, now = Date.now()) {
       if (preferred?.model === id) preferred = undefined;
+      if (id === "openrouter/free")
+        freeRouterReady = Math.max(
+          freeRouterReady,
+          now + 1000 * Math.max(300, seconds || 0),
+        );
       if (models.includes(id))
         until.set(
           id,
@@ -357,6 +365,7 @@ chat.post(
     res.on("close", () => controller.abort());
     let complete = false;
     try {
+      const startedAt = Date.now();
       let plan;
       for (let i = 0; i < 2; i++) {
         if (controller.signal.aborted) return;
@@ -464,6 +473,9 @@ chat.post(
           controller.signal.removeEventListener("abort", stop);
           attempt.abort();
         }
+        // Reserve enough of the 82-second client budget for streaming the reply.
+        if (Date.now() - startedAt + delay > 20000)
+          throw fail(504, "Free model timed out.");
         await pause(delay, undefined, { signal: controller.signal });
       }
     } catch (err) {

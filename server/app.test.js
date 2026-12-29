@@ -376,7 +376,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .expect(200);
     await api.get("/api/chat/status").expect(200, {
       configured: true,
-      model: "google/gemma-4-26b-a4b-it:free",
+      model: "openrouter/free",
       dailyLimit: 40,
     });
     await api
@@ -391,7 +391,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       assert.equal(options.headers.Authorization, "Bearer sk-or-test-alias");
       assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
       const body = JSON.parse(options.body);
-      assert.equal(body.model, "google/gemma-4-26b-a4b-it:free");
+      assert.equal(body.model, "openrouter/free");
       assert.equal(body.models, undefined);
       assert.equal(body.reasoning, undefined);
       assert.match(
@@ -437,8 +437,8 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .expect(200);
     assert.match(recovered.text, /Recovered/);
     assert.deepEqual(tried, [
+      "openrouter/free",
       "google/gemma-4-26b-a4b-it:free",
-      "z-ai/glm-5.3:free",
     ]);
     assert.equal(
       (await api.get("/api/chat/status")).body.lastCheck.state,
@@ -516,6 +516,11 @@ test("busy endpoints cool down without enabling paid routes", async () => {
   const { createFreeRouter } = await import("./chat.js");
   const routes = createFreeRouter(),
     seen = new Set();
+  routes.busy("openrouter/free", 600, 1);
+  assert.deepEqual(
+    routes.attemptPlan(routes.select(1), true, 1),
+    [16000, 28000],
+  );
   for (let i = 0; i < 5; i++) {
     const id = routes.select(1);
     assert.match(id, /:free$/);
@@ -525,10 +530,10 @@ test("busy endpoints cool down without enabling paid routes", async () => {
   assert.equal(seen.size, 5);
   const fallback = routes.select(500000);
   assert.deepEqual(routes.attemptPlan(fallback, true, 500000), [44000]);
-  assert.deepEqual(routes.attemptPlan(fallback, true, 600001), [16000, 28000]);
+  assert.deepEqual(routes.attemptPlan(fallback, true, 600001), [44000, 28000]);
   assert.deepEqual(routes.attemptPlan(fallback, false, 600001), [44000]);
   assert.equal(routes.select(500000), "openrouter/free");
-  assert.equal(routes.select(600001), "google/gemma-4-26b-a4b-it:free");
+  assert.equal(routes.select(600001), "openrouter/free");
 });
 
 test("retry delays respect provider and account limits", async () => {
@@ -568,10 +573,11 @@ test("prefer a successful free route until a busy signal or expiry", async () =>
   const { createFreeRouter } = await import("./chat.js");
   const routes = createFreeRouter();
   const first = routes.select(0);
+  assert.equal(first, "openrouter/free");
   routes.succeeded("openrouter/free", 1);
   assert.equal(routes.select(30000), "openrouter/free");
   routes.busy("openrouter/free", 5, 30001);
-  assert.equal(routes.select(30002), first);
+  assert.equal(routes.select(30002), "google/gemma-4-26b-a4b-it:free");
   routes.succeeded("openrouter/free", 40000);
   assert.equal(routes.select(340001), first);
   routes.succeeded("paid", 340002);

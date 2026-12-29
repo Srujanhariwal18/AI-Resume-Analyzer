@@ -106,12 +106,18 @@ export default function Connections() {
               "/ocr/core.js",
               "/ocr/" + lang + ".traineddata.gz",
             ];
-      for (const p of paths) {
-        const r = await fetch(p);
-        if (!r.ok) throw Error();
-        await r.arrayBuffer();
-        if (!(await caches.match(p))) throw Error();
-      }
+      let saved = 0;
+      const results = await Promise.allSettled(
+        paths.map(async (path) => {
+          const response = await fetch(path, {
+            signal: AbortSignal.timeout(60000),
+          });
+          if (!response.ok || !(await caches.match(path))) throw Error();
+          saved++;
+          set("Saving language files… " + saved + " / " + paths.length);
+        }),
+      );
+      if (results.some((result) => result.status === "rejected")) throw Error();
       set("Pack ready offline · " + lang);
     } catch {
       set("Reload once online after the app is ready, then retry.");

@@ -177,7 +177,9 @@ test("offline cold reload and English scan OCR", async ({
   });
   await button(p, "Settings").click();
   await button(p, "English OCR").click();
-  await expect(p.getByText(/Pack ready offline/)).toBeVisible();
+  await expect(p.getByText(/Pack ready offline/)).toBeVisible({
+    timeout: 65000,
+  });
   await button(p.locator("nav"), "Overview").click();
   await context.setOffline(true);
   await p.reload();

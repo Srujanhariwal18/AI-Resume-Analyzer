@@ -103,7 +103,7 @@ test("optional offline packs", async ({ page: p }) => {
   ]) {
     await b(p, name).click();
     await expect(p.getByText("Pack ready offline · " + id)).toBeVisible({
-      timeout: 20000,
+      timeout: 65000,
     });
   }
 });
