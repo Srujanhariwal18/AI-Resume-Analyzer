@@ -98,11 +98,11 @@ const token = () => {
 // Only server-selected free routes. Try a different provider before another Gemma size.
 export function createFreeRouter() {
   const models = [
-    "liquid/lfm-3-1.7b:free",
-    "nvidia/nemotron-3.5-lightning:free",
     "google/gemma-4-26b-a4b-it:free",
     "z-ai/glm-5.3:free",
     "google/gemma-4-31b-it:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "liquid/lfm-3-1.7b:free",
   ];
   const until = new Map();
   let preferred;
@@ -112,6 +112,13 @@ export function createFreeRouter() {
       return (
         models.find((id) => (until.get(id) || 0) <= now) ?? "openrouter/free"
       );
+    },
+    // When every named route is cooling down there is no distinct retry.
+    attemptPlan(model, retry, now = Date.now()) {
+      const canSwitch =
+        model !== "openrouter/free" ||
+        models.some((id) => (until.get(id) || 0) <= now);
+      return retry && canSwitch ? [16000, 28000] : [44000];
     },
     succeeded(model, now = Date.now()) {
       if (models.includes(model) || model === "openrouter/free")
@@ -350,7 +357,8 @@ chat.post(
     res.on("close", () => controller.abort());
     let complete = false;
     try {
-      for (let i = 0; i < (req.input.retry ? 2 : 1); i++) {
+      let plan;
+      for (let i = 0; i < 2; i++) {
         if (controller.signal.aborted) return;
         const releaseAttempt = await quota("coach-global", 40);
         const payload = buildRequest(req.input);
@@ -358,7 +366,8 @@ chat.post(
         const stop = () => attempt.abort();
         controller.signal.addEventListener("abort", stop, { once: true });
         // Allow a slow final route to start, leaving time to finish before the browser deadline.
-        const firstByteMs = !req.input.retry ? 44000 : i === 0 ? 16000 : 28000;
+        plan ??= router.attemptPlan(payload.model, req.input.retry);
+        const firstByteMs = plan[i];
         let timer = setTimeout(stop, firstByteMs);
         let delay = null;
         try {
@@ -407,7 +416,7 @@ chat.post(
             );
             if (
               i === 0 &&
-              req.input.retry &&
+              plan.length > 1 &&
               delay !== null &&
               router.select() !== payload.model
             ) {
@@ -442,7 +451,7 @@ chat.post(
           report(attempt.signal.aborted ? "timeout" : "unavailable");
           if (
             i ||
-            !req.input.retry ||
+            plan.length === 1 ||
             res.headersSent ||
             router.select() === payload.model
           )
