@@ -376,7 +376,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .expect(200);
     await api.get("/api/chat/status").expect(200, {
       configured: true,
-      model: "google/gemma-4-26b-a4b-it:free",
+      model: "liquid/lfm-3-1.7b:free",
       dailyLimit: 40,
     });
     await api
@@ -391,7 +391,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       assert.equal(options.headers.Authorization, "Bearer sk-or-test-alias");
       assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
       const body = JSON.parse(options.body);
-      assert.equal(body.model, "google/gemma-4-26b-a4b-it:free");
+      assert.equal(body.model, "liquid/lfm-3-1.7b:free");
       assert.equal(body.models, undefined);
       assert.equal(body.reasoning, undefined);
       assert.match(
@@ -437,8 +437,8 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .expect(200);
     assert.match(recovered.text, /Recovered/);
     assert.deepEqual(tried, [
-      "google/gemma-4-26b-a4b-it:free",
-      "z-ai/glm-5.3:free",
+      "liquid/lfm-3-1.7b:free",
+      "nvidia/nemotron-3.5-lightning:free",
     ]);
     assert.equal(
       (await api.get("/api/chat/status")).body.lastCheck.state,
@@ -516,15 +516,15 @@ test("busy endpoints cool down without enabling paid routes", async () => {
   const { createFreeRouter } = await import("./chat.js");
   const routes = createFreeRouter(),
     seen = new Set();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const id = routes.select(1);
     assert.match(id, /:free$/);
     seen.add(id);
     routes.busy(id, 600, 1);
   }
-  assert.equal(seen.size, 3);
+  assert.equal(seen.size, 5);
   assert.equal(routes.select(500000), "openrouter/free");
-  assert.equal(routes.select(600001), "google/gemma-4-26b-a4b-it:free");
+  assert.equal(routes.select(600001), "liquid/lfm-3-1.7b:free");
 });
 
 test("retry delays respect provider and account limits", async () => {

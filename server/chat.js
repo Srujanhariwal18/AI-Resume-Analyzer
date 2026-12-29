@@ -98,6 +98,8 @@ const token = () => {
 // Only server-selected free routes. Try a different provider before another Gemma size.
 export function createFreeRouter() {
   const models = [
+    "liquid/lfm-3-1.7b:free",
+    "nvidia/nemotron-3.5-lightning:free",
     "google/gemma-4-26b-a4b-it:free",
     "z-ai/glm-5.3:free",
     "google/gemma-4-31b-it:free",
