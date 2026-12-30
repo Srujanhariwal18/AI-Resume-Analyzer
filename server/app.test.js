@@ -421,6 +421,8 @@ test("career assistant enforces consent, free-only routing and streamed output",
     global.fetch = async (url, options) => {
       const body = JSON.parse(options.body);
       tried.push(body.model);
+      if (tried.length === 2)
+        assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
       if (tried.length === 1)
         return Response.json(
           { error: { message: "provider temporarily busy" } },
@@ -438,10 +440,7 @@ test("career assistant enforces consent, free-only routing and streamed output",
       .expect(200);
     assert.match(recovered.text, /Recovered/);
     assert.ok(JSON.parse(recovered.text.split("\n")[0]).retryMs >= 1000);
-    assert.deepEqual(tried, [
-      "openrouter/free",
-      "google/gemma-4-26b-a4b-it:free",
-    ]);
+    assert.deepEqual(tried, ["openrouter/free", "particle-ai/particle-1:free"]);
     assert.equal(
       (await api.get("/api/chat/status")).body.lastCheck.state,
       "online",
@@ -523,18 +522,18 @@ test("busy endpoints cool down without enabling paid routes", async () => {
     routes.attemptPlan(routes.select(1), true, 1),
     [16000, 28000],
   );
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     const id = routes.select(1);
     assert.match(id, /:free$/);
     seen.add(id);
     routes.busy(id, 600, 1);
   }
-  assert.equal(seen.size, 5);
+  assert.equal(seen.size, 7);
   assert.equal(routes.select(500000, "openrouter/free"), null);
   const fallback = routes.select(500000);
-  assert.deepEqual(routes.attemptPlan(fallback, true, 500000), [44000]);
+  assert.deepEqual(routes.attemptPlan(fallback, true, 500000), [72000]);
   assert.deepEqual(routes.attemptPlan(fallback, true, 600001), [44000, 28000]);
-  assert.deepEqual(routes.attemptPlan(fallback, false, 600001), [44000]);
+  assert.deepEqual(routes.attemptPlan(fallback, false, 600001), [72000]);
   assert.equal(routes.select(500000), "openrouter/free");
   assert.equal(routes.select(600001), "openrouter/free");
 });
@@ -580,7 +579,7 @@ test("prefer a successful free route until a busy signal or expiry", async () =>
   routes.succeeded("openrouter/free", 1);
   assert.equal(routes.select(30000), "openrouter/free");
   routes.busy("openrouter/free", 5, 30001);
-  assert.equal(routes.select(30002), "google/gemma-4-26b-a4b-it:free");
+  assert.equal(routes.select(30002), "particle-ai/particle-1:free");
   routes.succeeded("openrouter/free", 40000);
   assert.equal(routes.select(340001), first);
   routes.succeeded("paid", 340002);

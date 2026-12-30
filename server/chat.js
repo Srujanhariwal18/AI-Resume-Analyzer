@@ -98,7 +98,9 @@ const token = () => {
 // Only server-selected free routes. Try a different provider before another Gemma size.
 export function createFreeRouter() {
   const models = [
+    "particle-ai/particle-1:free",
     "google/gemma-4-26b-a4b-it:free",
+    "prime-intellect/intellect-4:free",
     "z-ai/glm-5.3:free",
     "google/gemma-4-31b-it:free",
     "nvidia/nemotron-3.5-lightning:free",
@@ -121,7 +123,7 @@ export function createFreeRouter() {
     // When every named route is cooling down there is no distinct retry.
     attemptPlan(model, retry, now = Date.now()) {
       const canSwitch = !!this.select(now, model);
-      if (!retry || !canSwitch) return [44000];
+      if (!retry || !canSwitch) return [72000];
       return [model === "openrouter/free" ? 44000 : 16000, 28000];
     },
     succeeded(model, now = Date.now()) {
@@ -147,9 +149,20 @@ export function createFreeRouter() {
   };
 }
 const router = createFreeRouter();
-export function buildRequest({ mode, question, language, context, history }) {
+export function buildRequest(
+  { mode, question, language, context, history },
+  exclude,
+) {
+  const model = router.select(Date.now(), exclude);
+  // Only specify effort on models whose catalog lists this level.
+  const compact = [
+    "particle-ai/particle-1:free",
+    "prime-intellect/intellect-4:free",
+    "z-ai/glm-5.3:free",
+  ].includes(model);
   return {
-    model: router.select(),
+    model,
+    ...(compact ? { reasoning: { effort: "low", exclude: true } } : {}),
     provider: {
       max_price: { prompt: 0, completion: 0 },
       data_collection: "deny",
@@ -380,12 +393,9 @@ chat.post(
       let plan;
       for (let i = 0; i < 2; i++) {
         if (controller.signal.aborted) return;
-        const payload = buildRequest(req.input);
-        if (previousModel) {
-          payload.model = router.select(Date.now(), previousModel);
-          if (!payload.model)
-            throw fail(503, "No free response available right now.");
-        }
+        const payload = buildRequest(req.input, previousModel);
+        if (!payload.model)
+          throw fail(503, "No free response available right now.");
         previousModel = payload.model;
         const releaseAttempt = await quota("coach-global", 40);
         const attempt = new AbortController();
