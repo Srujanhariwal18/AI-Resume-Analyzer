@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { Target, CalendarDays, ArrowUpRight, Sparkles } from "lucide-react";
 import { Tour } from "./Welcome";
-import { chatHealth } from "./assistant";
+
 import { today } from "./state";
 export default function Focus({ data, go, due, ask }) {
-  const [health, set] = useState("Check AI availability");
   const next = data.jobs
     .filter(
       (j) => j.interview >= today() && !["Rejected", "Offer"].includes(j.stage),
@@ -22,10 +21,10 @@ export default function Focus({ data, go, due, ask }) {
       </div>
       <div className="focusGrid">
         <button onClick={() => go(id)}>
-          Daily challenge<b>{task}</b>
+          <Target /> Daily challenge<b>{task}</b>
         </button>
         <button onClick={() => go("jobs")}>
-          Next interview
+          <CalendarDays /> Next interview
           <b>
             {next ? next.company + " · " + next.interview : "Plan an interview"}
           </b>
@@ -37,7 +36,7 @@ export default function Focus({ data, go, due, ask }) {
             )
           }
         >
-          Recommended
+          <ArrowUpRight /> Recommended
           <b>
             {due.length
               ? "Follow up with " + due[0].company
@@ -47,23 +46,11 @@ export default function Focus({ data, go, due, ask }) {
           </b>
         </button>
       </div>
-      <div className="bar">
-        <span>AI availability · Local tips included</span>
-        <button
-          aria-live="polite"
-          disabled={health === "Checking…"}
-          onClick={async () => {
-            set("Checking…");
-            try {
-              set(await chatHealth(AbortSignal.timeout(10000)));
-            } catch {
-              set("Cloud unavailable · Retry");
-            }
-          }}
-        >
-          {health}
-        </button>
-      </div>
+      <button className="coachLink" onClick={() => ask()}>
+        <Sparkles />
+        Ask your career coach
+        <ArrowUpRight />
+      </button>
     </section>
   );
 }

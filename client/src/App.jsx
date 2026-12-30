@@ -400,7 +400,7 @@ export default function App() {
         <Welcome
           {...{ main, pages, go, theme, dark, saved }}
           level={data.level}
-          ask={() => setChat(true)}
+          ask={(task) => setChat(task || true)}
           example={() => review(sample, sampleJob, "Sample resume")}
         />
         <button
@@ -412,7 +412,12 @@ export default function App() {
           <span>Ask AI</span>
         </button>
         {chat && (
-          <Assistant {...shared} view={view} onClose={() => setChat(false)} />
+          <Assistant
+            {...shared}
+            starter={typeof chat === "string" ? chat : null}
+            view={view}
+            onClose={() => setChat(false)}
+          />
         )}
       </>
     );
@@ -564,7 +569,7 @@ export default function App() {
           <Suspense fallback={<p role="status">Loading tool…</p>}>
             {view === "home" ? (
               <Home
-                ask={() => setChat(true)}
+                ask={(task) => setChat(task || true)}
                 {...shared}
                 example={() => review(sample, sampleJob, "Sample resume")}
               />
@@ -614,7 +619,12 @@ export default function App() {
           </button>
         )}
         {chat && (
-          <Assistant {...shared} view={view} onClose={() => setChat(false)} />
+          <Assistant
+            {...shared}
+            starter={typeof chat === "string" ? chat : null}
+            view={view}
+            onClose={() => setChat(false)}
+          />
         )}
       </div>
     </div>

@@ -1,8 +1,8 @@
 .assistant {
   position: fixed;
   inset: auto 20px 20px auto;
-  width: min(490px, 96vw);
-  height: min(810px, 94dvh);
+  width: min(478px, 96vw);
+  height: min(765px, 94dvh);
   padding: 0;
   margin: 0;
   max-height: 100dvh;
@@ -49,7 +49,7 @@ body:has(.assistant[open]) {
   gap: 3px;
 }
 .aiTop {
-  background: linear-gradient(125deg, var(--tint), var(--card));
+  background: var(--card);
 }
 .aiTitle {
   flex: 1;
@@ -119,57 +119,93 @@ body:has(.assistant[open]) {
 .aiBold {
   font-weight: 800;
 }
+
 .aiIntro {
-  margin: clamp(0px, 3vh, 36px) 0 0;
+  max-width: 460px;
+  margin: auto;
+  text-align: center;
 }
-.aiIntro small {
-  font-weight: 800;
-  letter-spacing: 0.1em;
+.skyBadge {
   color: var(--accent);
+  height: 88px;
 }
-.aiIntro h2 {
-  font-size: clamp(21px, 3vw, 26px);
-  margin: 6px 0;
-  letter-spacing: -0.04em;
+.skyBadge svg {
+  height: 100%;
+  width: 146px;
+}
+.aiIntro h2,
+.reviewPane h2 {
+  font:
+    700 clamp(23px, 3vw, 28px)/1.22 "Sora Variable",
+    sans-serif;
+  letter-spacing: -0.05em;
+  margin: 14px 0 7px;
 }
 .aiIntro p {
   font-size: 14px;
   color: var(--soft);
 }
-.aiGrid,
-.aiSelect {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
 .aiGrid {
-  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+  margin-top: 26px;
 }
 .aiGrid button {
-  flex-direction: column;
-  align-items: flex-start;
-  background: var(--bg);
-  border-radius: 15px;
-  min-height: 82px;
+  border-radius: 17px;
+  background: var(--card);
+  justify-content: start;
+  padding: 10px 14px;
+  min-height: 58px;
+  gap: 12px;
   text-align: left;
+  border-color: var(--border);
+  box-shadow: 0 3px 6px #071d4905;
 }
-.aiGrid svg,
-.aiFoot button,
-.aiCompose summary {
+.aiGrid button > svg:first-child,
+.quickQuestions button > svg:first-child {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--tint);
+}
+.aiGrid button:nth-child(2) > svg:first-child,
+.quickQuestions button:nth-child(2) > svg:first-child {
+  background: #ffead6;
+  color: #ac4900;
+}
+.aiGrid button:nth-child(3) > svg:first-child,
+.quickQuestions button:nth-child(3) > svg:first-child {
+  background: #fff0b3;
+  color: #764705;
+}
+.aiGrid button > svg:last-child,
+.quickQuestions button > svg:last-child {
+  margin-left: auto;
+  color: var(--soft);
+  width: 17px;
+}
+.aiGrid button:hover,
+.quickQuestions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-2px);
+}
+.aiCompose summary,
+.aiFoot button {
   color: var(--accent);
 }
-.aiGrid button:hover {
-  background: var(--tint);
-  border-color: var(--accent);
-}
 .aiCompose {
-  padding: 14px 18px max(14px, env(safe-area-inset-bottom));
+  padding: 8px 18px max(10px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
   max-height: 60%;
   overflow: auto;
 }
 .aiSelect {
-  grid-template-columns: minmax(0, 2fr) minmax(100px, 1fr);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 .aiSelect select {
   min-width: 0;
@@ -280,5 +316,266 @@ body:has(.assistant[open]) {
       opacity: 0;
       transform: translateY(14px);
     }
+  }
+}
+
+.assistant {
+  --soft: color-mix(in srgb, var(--text) 70%, var(--card));
+  font-size: 15px;
+}
+.assistant::backdrop {
+  background: #071b3d55;
+  backdrop-filter: blur(4px);
+}
+.aiTop {
+  padding: 14px 16px;
+}
+.aiTop .aiTitle strong {
+  font-family: "Sora Variable", sans-serif;
+  letter-spacing: -0.04em;
+  font-size: 17px;
+}
+.aiTop .aiMark {
+  border-radius: 50%;
+  background: var(--warm);
+  color: var(--text);
+}
+.aiTop .aiMark svg {
+  fill: #ffac33;
+  stroke-width: 1.7;
+}
+.assistant .aiIcon {
+  border-radius: 50%;
+  color: var(--soft);
+}
+.assistant .aiIcon:hover,
+.assistant .aiIcon[aria-expanded="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.aiBody:has(.aiIntro) {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(var(--cream), var(--card) 59%);
+  padding: 20px 26px;
+}
+.aiBody:has(.aiIntro) .aiIntro {
+  width: 100%;
+}
+.aiSelect select {
+  width: auto;
+  max-width: calc(100% - 52px);
+  font-weight: 700;
+  padding: 7px 10px;
+  border: none;
+  background-color: var(--tint);
+  color: var(--accent);
+  border-radius: 24px;
+}
+.aiCompose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+}
+.aiSelect,
+.aiInput,
+.aiOptions,
+.aiCompose > small,
+.aiCompose > button,
+.attachMenu[open],
+.aiFoot {
+  grid-column: 1/-1;
+}
+.aiCompose .attachMenu:not([open]) {
+  grid-column: 1;
+  grid-row: 3;
+}
+.aiCompose .aiFoot {
+  grid-column: 2;
+  grid-row: 3;
+  justify-content: end;
+  gap: 12px;
+}
+.aiCompose:has(.attachMenu[open]) .aiFoot,
+.aiCompose:has(.aiOptions) .aiFoot,
+.aiCompose:has(.aiOptions) .attachMenu {
+  grid-column: 1/-1;
+  grid-row: auto;
+}
+.aiCompose .aiInput {
+  grid-row: 2;
+  min-height: 76px;
+  padding: 8px;
+  background: var(--card);
+  border-radius: 19px;
+  border-color: var(--line);
+}
+.aiInput textarea::placeholder {
+  color: var(--soft);
+}
+.aiInput button.primary {
+  border-radius: 50%;
+  height: 44px;
+}
+.aiCompose .aiFoot button {
+  font-weight: 650;
+  background: none;
+  font-size: 13px;
+}
+.aiOptions > button {
+  margin-bottom: 10px;
+  color: var(--accent);
+}
+.aiCompose summary {
+  font-weight: 650;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.aiCompose .attachMenu[open],
+.aiOptions {
+  padding: 8px 12px;
+  background: var(--bg);
+  border-radius: 15px;
+}
+.aiOptions label:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aiOptions select {
+  max-width: 55%;
+}
+.aiCompose .check {
+  margin: 0;
+}
+.aiMine {
+  background: var(--button);
+  color: white;
+  line-height: 1.55;
+  padding: 11px 16px;
+}
+.aiBody article {
+  margin-bottom: 22px;
+}
+.aiBody article small {
+  letter-spacing: 0;
+  font-size: 13px;
+}
+.aiBody article .row {
+  gap: 1px;
+  margin-top: 4px;
+}
+.aiNote {
+  border-radius: 15px;
+  background: var(--warm);
+  margin: 8px 0;
+  font-size: 14px;
+}
+.aiThinking {
+  padding: 18px 8px;
+  color: var(--soft);
+}
+.aiThinking:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 100%;
+  background: #ff971a;
+  margin-right: 9px;
+}
+.sendInfo {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  padding: 14px;
+  background: var(--cream);
+  border-radius: 15px;
+  font-size: 14px;
+}
+.sendInfo svg {
+  color: var(--accent);
+}
+.assistant .reviewPane {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.reviewPane h2 {
+  margin: 0;
+  font-size: 23px;
+}
+.reviewPane > details {
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+.reviewPane > details summary {
+  color: var(--accent);
+  padding-block: 12px;
+  min-height: 44px;
+}
+.reviewPane textarea {
+  line-height: 1.55;
+  border-radius: 14px;
+}
+.aiBottom button {
+  border-radius: 28px;
+}
+.assistant.aiWide .aiBody,
+.assistant.aiWide .aiCompose {
+  padding-inline: max(20px, calc((100% - 720px) / 2));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skyBadge svg {
+    animation: riseAI 0.36s ease-out;
+  }
+  .aiThinking:before {
+    animation: breathe 1s infinite alternate;
+  }
+  @keyframes breathe {
+    to {
+      opacity: 0.3;
+      transform: scale(0.7);
+    }
+  }
+}
+@media (max-height: 740px) {
+  .skyBadge {
+    height: 58px;
+  }
+  .aiIntro h2 {
+    margin: 6px 0;
+  }
+  .aiGrid {
+    gap: 6px;
+    margin-top: 16px;
+  }
+  .aiGrid button {
+    min-height: 48px;
+    padding-block: 6px;
+  }
+}
+@media (max-width: 560px) {
+  .aiTop {
+    padding: 9px;
+  }
+  .aiTop .aiTitle strong {
+    font-size: 15px;
+  }
+  .aiBody:has(.aiIntro) {
+    padding: 16px;
+  }
+  .aiSelect select {
+    font-size: 14px;
+  }
+  .assistant .reviewPane {
+    padding: 16px;
+  }
+  .aiCompose {
+    padding-inline: 14px;
   }
 }

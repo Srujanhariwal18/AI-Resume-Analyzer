@@ -252,7 +252,7 @@ export default function Welcome({
           CareerLens
         </strong>
         <div className={"jump " + (menu ? "expanded" : "")}>
-          {["Features", "How it works", "FAQ"].map((t) => (
+          {["Features", "AI coach", "How it works", "FAQ"].map((t) => (
             <button
               key={t}
               onClick={() => {
@@ -310,7 +310,7 @@ export default function Welcome({
           <div className="wrap spread">
             <div>
               <span className="eyeline">
-                <Sparkles /> AI-powered career studio
+                <Sparkles /> Resume & career studio
               </span>
               <h1>
                 Your next role
@@ -334,8 +334,8 @@ export default function Welcome({
                 </em>
               </h1>
               <p>
-                See what your resume is missing, rewrite weak bullets and match
-                your skills to the job you want.
+                Find gaps, improve your wording and tailor your resume to the
+                job you want.
               </p>
               <div className="row">
                 <button className="primary" onClick={() => go("analyze")}>
@@ -356,7 +356,7 @@ export default function Welcome({
         </section>
         <section className="wrap blockArea" id="Features" tabIndex={-1}>
           <div className="bar">
-            <h2>Explore your studio</h2>
+            <h2>Your career tools</h2>
             <Tour go={go} ask={ask} />
           </div>
           <div className="tiles">
@@ -369,6 +369,35 @@ export default function Welcome({
                 <b>
                   {a} <ArrowUpRight />
                 </b>
+              </button>
+            ))}
+          </div>
+        </section>
+        <section id="AI-coach" tabIndex={-1} className="wrap coachBand">
+          <div>
+            <span className="eyeline">
+              <Sparkles />
+              CareerLens AI
+            </span>
+            <h2>Stuck on a sentence?</h2>
+            <p>
+              Start with a question. Add only what you want to share, then
+              review before sending.
+            </p>
+            <button className="primary" onClick={() => ask()}>
+              Chat with the coach <ArrowRight />
+            </button>
+          </div>
+          <div className="quickQuestions">
+            {[
+              ["bullets", "Improve a resume bullet", FilePenLine],
+              ["match", "Check my fit for a job", ScanLine],
+              ["interview", "Ask me an interview question", Mic],
+            ].map(([id, title, I]) => (
+              <button key={id} onClick={() => ask(id)}>
+                <I />
+                {title}
+                <ArrowUpRight />
               </button>
             ))}
           </div>

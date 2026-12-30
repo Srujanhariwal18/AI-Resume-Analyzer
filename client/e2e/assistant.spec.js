@@ -95,7 +95,7 @@ test("assistant accessibility and responsive fallback", async ({ page: p }) => {
     if (width === 1280) await click(p, "Dark mode");
   }
   await click(p, "Ask AI");
-  await click(p, "ATS review");
+  await click(p, "Review my resume");
   await click(p, "Review message");
   await p.getByLabel("Reference text (optional)").fill("Synthetic context");
   await click(p, "Send to OpenRouter");
@@ -207,6 +207,7 @@ test("cloud status, retry choice, local AI and explicit reference reuse", async 
   await p
     .getByLabel("Reference text (optional)")
     .fill("A planner for 25 students");
+  await p.getByText("Send options", { exact: true }).click();
   await p.getByLabel(/Allow one retry/).uncheck();
   await click(p, "Send to OpenRouter");
   await expect(p.getByText("Practice explaining your planner.")).toBeVisible();
@@ -253,6 +254,7 @@ test("explicit device mode keeps the reviewed text out of cloud chat", async ({
   await click(p, "Ask AI");
   await p.getByLabel("Ask CareerLens").fill("Project advice");
   await click(p, "Review message");
+  await p.getByText("Send options", { exact: true }).click();
   await p.getByLabel(/Use on-device AI/).check();
   await expect(p.getByText(/300 MB/)).toBeVisible();
   await click(p, "Run on device");
@@ -260,6 +262,7 @@ test("explicit device mode keeps the reviewed text out of cloud chat", async ({
   expect(calls).toBe(0);
   await p.getByLabel("Ask CareerLens").fill("Please expand");
   await click(p, "Review message");
+  await p.getByText(/Including 1 earlier exchange/).click();
   await expect(p.getByText(/Local project advice/)).toBeVisible();
   await p.getByLabel(/Use on-device AI/).uncheck();
   await expect(p.getByText(/Local project advice/)).toHaveCount(0);
@@ -362,7 +365,7 @@ test("daily cap tells visitors when free chat resets", async ({ page: p }) => {
   );
   await p.goto("/");
   await click(p, "Ask AI");
-  await click(p, "ATS review");
+  await click(p, "Review my resume");
   await click(p, "Review message");
   await click(p, "Send to OpenRouter");
   await expect(
@@ -414,4 +417,34 @@ test("chat reuses an exact answer, separates references and respects retry coold
   await expect(p.getByRole("button", { name: /Retry in/ })).toBeDisabled();
   await expect(button(p, "Send to OpenRouter")).toBeEnabled();
   expect(calls).toBe(2);
+});
+
+test("mobile coach shortcuts open an editable question and keep options tucked away", async ({
+  page: p,
+}) => {
+  await p.setViewportSize({ width: 360, height: 740 });
+  await p.goto("/");
+  await click(p, "Check my fit for a job");
+  const chat = p.getByRole("dialog", { name: "CareerLens AI" });
+  await expect(chat.getByLabel("Assistant task")).toHaveValue("match");
+  await expect(chat.getByLabel("Ask CareerLens")).toHaveValue(
+    /Compare my resume/,
+  );
+  await expect(chat.getByLabel("Reply language")).toBeHidden();
+  await click(chat, "Chat options");
+  await chat.getByLabel("Reply language").selectOption("Hindi");
+  await click(chat, "Chat options");
+  await click(chat, "Review message");
+  await expect(chat.getByText(/Job match.*Hindi/)).toBeVisible();
+  await expect(chat.getByLabel(/Allow one retry/)).toBeHidden();
+  await click(chat, "Back");
+  await expect(chat.getByLabel("Ask CareerLens")).toHaveValue(
+    /Compare my resume/,
+  );
+  await click(chat, "Close assistant");
+  await click(p, "Open workspace");
+  await click(p, "Ask your career coach");
+  await expect(
+    chat.getByRole("heading", { name: "How can I help?" }),
+  ).toBeVisible();
 });

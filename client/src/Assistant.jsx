@@ -19,7 +19,9 @@ import {
   FileText,
   Target,
   MessagesSquare,
-  Map as MapIcon,
+  SlidersHorizontal,
+  ArrowUpRight,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import {
@@ -140,11 +142,22 @@ function Dictate({ append, notify }) {
     </Icon>
   );
 }
-export default function Assistant({ data, patch, go, source, view, onClose }) {
+export default function Assistant({
+  data,
+  patch,
+  go,
+  source,
+  view,
+  starter,
+  onClose,
+}) {
   const ref = useRef(),
     scroll = useRef(),
     pending = useRef(null);
   const device = useRef(null);
+  const input = useRef(null);
+  const [options, setOptions] = useState(false);
+  const [speaking, read] = useState(false);
   const replies = useRef(new Map());
   const [freshReply, forceFresh] = useState(false);
   const [blockedUntil, block] = useState(0);
@@ -166,19 +179,21 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   const [waiting, setWaiting] = useState(false);
   const [wide, expand] = useState(false),
     [panel, setPanel] = useState("chat"),
-    [question, type] = useState(""),
+    [question, type] = useState(starter ? tasks[starter][1] : ""),
     [context, attach] = useState(""),
     [language, lang] = useState("Auto"),
     [mode, choose] = useState(
-      {
-        analyze: "review",
-        compare: "match",
-        letter: "letter",
-        roadmap: "roadmap",
-        interview: "interview",
-        portfolio: "linkedin",
-        jobs: "email",
-      }[view] || "coach",
+      starter ||
+        {
+          analyze: "review",
+          compare: "match",
+          letter: "letter",
+          roadmap: "roadmap",
+          interview: "interview",
+          portfolio: "linkedin",
+          jobs: "email",
+        }[view] ||
+        "coach",
     );
   const [notice, notify] = useState(""),
     [draft, setDraft] = useState(null),
@@ -256,7 +271,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     };
   }, []);
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+    if (scroll.current && (turns.length || progress))
+      scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [progress, turns.length, panel]);
   useEffect(() => {
     let active = true,
@@ -295,9 +311,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     go(id);
   }
   function select(id) {
+    input.current?.focus();
     choose(id);
     if (!question.trim() || question === tasks[mode][1]) type(tasks[id][1]);
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+    if (scroll.current && turns.length)
+      scroll.current.scrollTop = scroll.current.scrollHeight;
     notify("");
   }
   function add(turn) {
@@ -526,6 +544,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice;
     window.speechSynthesis.cancel();
+    u.onend = u.onerror = () => read(false);
+    read(true);
     window.speechSynthesis.speak(u);
   }
   function reset() {
@@ -535,6 +555,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     notify("");
     replies.current.clear();
     remember(null);
+    setOptions(false);
     choose("coach");
     setPanel("chat");
   }
@@ -551,7 +572,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         </div>
         <div className="aiTitle">
           <strong>CareerLens AI</strong>
-          <small>{onDevice ? "On-device mode" : health}</small>
+          <small>{onDevice ? "On this device" : health}</small>
         </div>
         <Icon name="New conversation" disabled={!!progress} onClick={reset}>
           <Plus />
@@ -786,48 +807,18 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         </div>
       ) : panel === "preview" ? (
         <>
-          <div className="aiBody flow">
-            <h2>Review before sending</h2>
-            {navigator.gpu && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={onDevice}
-                  onChange={(e) => setOnDevice(e.target.checked)}
-                />
-                Use on-device AI instead of OpenRouter
-              </label>
-            )}
-            {onDevice ? (
-              <p>
-                Qwen runs on this device. The first use downloads about 300 MB
-                from Hugging Face and GitHub. Requires WebGPU and about 1 GB of
-                graphics memory. The browser may clear cached files. Your
-                message stays here. Only the last two selected exchanges are
-                used.
-              </p>
-            ) : (
-              <>
-                <p>
-                  OpenRouter and a free model provider will process the text
-                  below. Check for personal details. Automatic removal can miss
-                  names and addresses. If cloud chat fails, a compatible
-                  installed browser model or a previously loaded Qwen model may
-                  answer locally.
-                </p>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!!draft.retry}
-                    onChange={(e) =>
-                      setDraft({ ...draft, retry: e.target.checked })
-                    }
-                  />
-                  Allow one retry on a different free OpenRouter route if no
-                  answer starts.
-                </label>
-              </>
-            )}
+          <div className="aiBody flow reviewPane">
+            <h2>Review your message</h2>
+            <div className="sendInfo">
+              <ShieldCheck />
+              <span>
+                {onDevice
+                  ? "Your message stays on this device."
+                  : cached
+                    ? "This answer is saved in this chat. Nothing will be sent."
+                    : "OpenRouter and its free model provider will receive the text below. Remove personal details before sending."}
+              </span>
+            </div>{" "}
             {entry && entry.expires > Date.now() && (
               <label className="check">
                 <input
@@ -840,7 +831,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               </label>
             )}
             <small>
-              {tasks[draft.mode][0]} · {draft.language}
+              {tasks[draft.mode][0]}
+              {draft.language === "Auto" ? "" : " · " + draft.language}
             </small>
             <label>
               Question to send
@@ -856,7 +848,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
             <label>
               Reference text (optional)
               <textarea
-                rows={draft.context ? 6 : 2}
+                placeholder="Paste a job description or resume excerpt"
+                rows={draft.context ? 5 : 2}
                 value={draft.context}
                 maxLength={5000}
                 onChange={(e) =>
@@ -864,8 +857,47 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                 }
               />
             </label>
+            <details className="sendOptions" open={onDevice || undefined}>
+              <summary>Send options</summary>
+              {navigator.gpu && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={onDevice}
+                    onChange={(e) => setOnDevice(e.target.checked)}
+                  />
+                  Use on-device AI instead of OpenRouter
+                </label>
+              )}
+              {onDevice ? (
+                <p>
+                  Qwen runs on this device. The first use downloads about 300 MB
+                  from Hugging Face and GitHub. Requires WebGPU and about 1 GB
+                  of graphics memory. The browser may clear cached files. Your
+                  message stays here. Only the last two selected exchanges are
+                  used.
+                </p>
+              ) : (
+                <>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={!!draft.retry}
+                      onChange={(e) =>
+                        setDraft({ ...draft, retry: e.target.checked })
+                      }
+                    />
+                    Allow one retry on a different free model.
+                  </label>
+                </>
+              )}
+            </details>
             {reviewedHistory.length > 0 && (
-              <>
+              <details>
+                <summary>
+                  Including {reviewedHistory.length} earlier{" "}
+                  {reviewedHistory.length === 1 ? "exchange" : "exchanges"}
+                </summary>
                 <button
                   onClick={() =>
                     onDevice
@@ -882,7 +914,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                     {h.answer}
                   </div>
                 ))}
-              </>
+              </details>
             )}
           </div>
           <div className="aiBottom">
@@ -919,19 +951,38 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
           <div className="aiBody" ref={scroll}>
             {!turns.length && !progress && (
               <div className="aiIntro">
-                <small>YOUR CAREER ASSISTANT</small>
-                <h2>What are you working on?</h2>
-                <p>Choose a starting point or ask your own question.</p>
+                <div className="skyBadge" aria-hidden="true">
+                  <svg viewBox="0 0 146 86">
+                    <circle cx="73" cy="43" r="39" fill="#ffe284" />
+                    <path
+                      d="M3 64C27 77 56 47 30 46S33 85 68 52"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeDasharray="3 6"
+                      strokeLinecap="round"
+                    />
+                    <path d="M40 32 108 12 81 71 69 47Z" fill="#ff871e" />
+                    <path d="M69 47 108 12 76 52 64 62Z" fill="#bd4e00" />
+                    <path d="M64 62 76 52 81 71Z" fill="#ffc055" />
+                    <path
+                      d="M118 40q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10M31 12q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </div>
+                <h2>How can I help?</h2>
+                <p>Ask a question or try a suggestion.</p>
                 <div className="aiGrid">
                   {[
-                    ["review", Target],
-                    ["resume", FileText],
-                    ["interview", MessagesSquare],
-                    ["roadmap", MapIcon],
-                  ].map(([id, Logo]) => (
+                    ["review", Target, "Review my resume"],
+                    ["bullets", FileText, "Improve a bullet point"],
+                    ["interview", MessagesSquare, "Practice an interview"],
+                  ].map(([id, Logo, label]) => (
                     <button key={id} onClick={() => select(id)}>
                       <Logo />
-                      {tasks[id][0]}
+                      {label}
+                      <ArrowUpRight />
                     </button>
                   ))}
                 </div>
@@ -974,12 +1025,17 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   <Icon name="Read reply aloud" onClick={() => speak(t.answer)}>
                     <Volume2 />
                   </Icon>
-                  <button
-                    className="plain"
-                    onClick={() => window.speechSynthesis?.cancel()}
-                  >
-                    Stop voice
-                  </button>
+                  {speaking && i === turns.length - 1 && (
+                    <button
+                      className="plain"
+                      onClick={() => {
+                        window.speechSynthesis?.cancel();
+                        read(false);
+                      }}
+                    >
+                      Stop voice
+                    </button>
+                  )}
                   {!progress && i === turns.length - 1 && (
                     <Icon
                       name="Regenerate reply"
@@ -1070,7 +1126,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
             {progress && (
               <>
                 <div className="aiMine">{progress.question}</div>
-                <div role="status">
+                <div className="aiThinking" role="status">
                   {retryAt
                     ? retryAt > now
                       ? "Switching free routes in " +
@@ -1099,29 +1155,57 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   </option>
                 ))}
               </select>
-              <select
-                aria-label="Reply language"
-                value={language}
-                onChange={(e) => lang(e.target.value)}
+              <Icon
+                name="Chat options"
+                aria-expanded={options}
+                onClick={() => setOptions(!options)}
               >
-                {[
-                  "Auto",
-                  "English",
-                  "Hindi",
-                  "Kannada",
-                  "Telugu",
-                  "Tamil",
-                  "Spanish",
-                  "French",
-                ].map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
+                <SlidersHorizontal />
+              </Icon>{" "}
             </div>
-            <details>
+            {options && (
+              <div className="aiOptions">
+                <button onClick={() => jump(destination)}>
+                  {destinations[destination]} <ArrowRight />
+                </button>
+                <label>
+                  Reply language{" "}
+                  <select
+                    aria-label="Reply language"
+                    value={language}
+                    onChange={(e) => lang(e.target.value)}
+                  >
+                    {[
+                      "Auto",
+                      "English",
+                      "Hindi",
+                      "Kannada",
+                      "Telugu",
+                      "Tamil",
+                      "Spanish",
+                      "French",
+                    ].map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                </label>{" "}
+                {turns.length > 0 && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={include}
+                      onChange={() => toggle(!include)}
+                    />
+                    {onDevice
+                      ? "Include up to 2 local exchanges for this task"
+                      : "Include up to 6 earlier cloud exchanges"}
+                  </label>
+                )}
+              </div>
+            )}
+            <details className="attachMenu">
               <summary>
-                <Paperclip /> {context ? "Reference attached" : "Add context"} ·
-                optional
+                <Paperclip /> {context ? "Attached" : "Add context"}
               </summary>
               <div className="row">
                 {[
@@ -1170,24 +1254,15 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                 Reuse last reference
               </button>
             )}
-            {turns.length > 0 && (
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={include}
-                  onChange={() => toggle(!include)}
-                />
-                {onDevice
-                  ? "Include up to 2 local exchanges for this task"
-                  : "Include up to 6 earlier cloud exchanges"}
-              </label>
-            )}
             <div className="aiInput">
               <textarea
                 aria-label="Ask CareerLens"
                 disabled={!!progress}
                 rows={2}
-                placeholder={tasks[mode][1]}
+                ref={input}
+                placeholder={
+                  mode === "coach" ? "Ask a career question…" : tasks[mode][1]
+                }
                 maxLength={2000}
                 value={question}
                 onChange={(e) => type(e.target.value)}
@@ -1238,13 +1313,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               >
                 Local tip
               </button>
-              <button onClick={() => jump(destination)}>
-                {destinations[destination]} <ArrowRight />
-              </button>
             </div>
-            <small role="status">
-              {notice || "Check AI claims against your own experience."}
-            </small>
+            {notice && <small role="status">{notice}</small>}
           </div>
         </>
       )}
