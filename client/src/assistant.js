@@ -279,10 +279,54 @@ function taskTip(data, mode) {
       : "")
   );
 }
-export async function ask(payload, signal, append) {
+export function cacheKey({ mode, language, question, context, history }) {
+  return JSON.stringify([mode, language, question, context, history]);
+}
+function cloudError(status, info, header) {
+  if (status === 503 && Object.hasOwn(cloudIssues, info?.code))
+    return Error("Free chat unavailable. " + cloudIssues[info.code] + ".");
+  if (info?.error === "Cloud assistant is not configured.")
+    return Error(
+      "Free cloud chat isn’t configured yet. Local guidance follows.",
+    );
+  if (status === 504)
+    return Object.assign(
+      Error("Free model timed out. Review and retry later."),
+      { retryAfter: 15 },
+    );
+  if (status !== 429)
+    return Object.assign(
+      Error(
+        "Free model unavailable. Review and retry later. Local guidance follows.",
+      ),
+      { retryAfter: 15 },
+    );
+  const seconds = info?.retryAfter || Number(header);
+  const valid = Number.isInteger(seconds) && seconds > 0 && seconds <= 86400;
+  const wait = valid
+    ? " Try after " +
+      new Date(Date.now() + seconds * 1000).toLocaleString() +
+      "."
+    : " Try again later.";
+  const cause =
+    info?.code === "chat_daily"
+      ? "Free daily chat allowance reached."
+      : info?.code === "daily"
+        ? "Free daily provider allowance reached."
+        : ["provider_busy", "provider_limit"].includes(info?.code)
+          ? "Free models are temporarily busy."
+          : "Free request limit reached.";
+  return Object.assign(Error(cause + wait), {
+    retryAfter: valid ? seconds : info?.code === "daily" ? 0 : 30,
+  });
+}
+export async function ask(payload, signal, append, retrying = () => {}) {
   const response = await fetch(BASE_URL + "/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/x-ndjson, application/json",
+    },
     body: JSON.stringify({ ...payload, consent: true }),
     signal,
     cache: "no-store",
@@ -297,17 +341,6 @@ export async function ask(payload, signal, append) {
     !response.ok ||
     !response.headers.get("content-type")?.includes("application/x-ndjson")
   ) {
-    if (response.status === 503) {
-      const info = await response.json().catch(() => null);
-      if (Object.hasOwn(cloudIssues, info?.code))
-        throw Error("Free chat unavailable. " + cloudIssues[info.code] + ".");
-      if (info?.error === "Cloud assistant is not configured.")
-        throw Error(
-          "Free cloud chat isn’t configured yet. Local guidance follows.",
-        );
-    }
-    if (response.status === 504)
-      throw Error("Free model timed out. Review and retry later.");
     if (
       response.status === 429 &&
       response.headers.get("content-type")?.includes("text/html")
@@ -315,27 +348,10 @@ export async function ask(payload, signal, append) {
       throw Error(
         "Free chat is temporarily blocked by the hosting service. Try again later.",
       );
-    if (response.status === 429) {
-      const info = await response.json().catch(() => null);
-      const seconds = info?.retryAfter;
-      const wait =
-        Number.isInteger(seconds) && seconds > 0 && seconds <= 86400
-          ? " Try after " +
-            new Date(Date.now() + seconds * 1000).toLocaleString() +
-            "."
-          : " Try again later.";
-      const cause =
-        info?.code === "chat_daily"
-          ? "Free daily chat allowance reached."
-          : info?.code === "daily"
-            ? "Free daily provider allowance reached."
-            : ["provider_busy", "provider_limit"].includes(info?.code)
-              ? "Free models are temporarily busy."
-              : "Free request limit reached.";
-      throw Error(cause + wait);
-    }
-    throw Error(
-      "Free model unavailable. Review and retry later. Local guidance follows.",
+    throw cloudError(
+      response.status,
+      await response.json().catch(() => null),
+      response.headers.get("retry-after"),
     );
   }
   const reader = response.body.getReader(),
@@ -350,6 +366,16 @@ export async function ask(payload, signal, append) {
     buffer = rows.pop();
     for (const row of rows) {
       const event = JSON.parse(row);
+      if (
+        !answer &&
+        Number.isFinite(event.retryMs) &&
+        event.retryMs > 0 &&
+        event.retryMs < 10000
+      ) {
+        retrying(event.retryMs);
+        continue;
+      }
+      if (!answer && event.status) throw cloudError(event.status, event);
       if (event.done && answer.trim()) return answer.trim();
       if (typeof event.text !== "string")
         throw Error(

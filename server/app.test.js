@@ -433,9 +433,11 @@ test("career assistant enforces consent, free-only routing and streamed output",
     const recovered = await api
       .post("/api/chat")
       .set("X-Forwarded-For", "127.0.0.10")
+      .set("Accept", "application/x-ndjson")
       .send({ ...payload, retry: true })
       .expect(200);
     assert.match(recovered.text, /Recovered/);
+    assert.ok(JSON.parse(recovered.text.split("\n")[0]).retryMs >= 1000);
     assert.deepEqual(tried, [
       "openrouter/free",
       "google/gemma-4-26b-a4b-it:free",
@@ -528,6 +530,7 @@ test("busy endpoints cool down without enabling paid routes", async () => {
     routes.busy(id, 600, 1);
   }
   assert.equal(seen.size, 5);
+  assert.equal(routes.select(500000, "openrouter/free"), null);
   const fallback = routes.select(500000);
   assert.deepEqual(routes.attemptPlan(fallback, true, 500000), [44000]);
   assert.deepEqual(routes.attemptPlan(fallback, true, 600001), [44000, 28000]);

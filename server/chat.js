@@ -108,18 +108,19 @@ export function createFreeRouter() {
   let preferred;
   let freeRouterReady = 0;
   return {
-    select(now = Date.now()) {
-      if (preferred && preferred.expires > now) return preferred.model;
-      if (now >= freeRouterReady) return "openrouter/free";
+    select(now = Date.now(), exclude) {
+      if (preferred && preferred.model !== exclude && preferred.expires > now)
+        return preferred.model;
+      if (now >= freeRouterReady && exclude !== "openrouter/free")
+        return "openrouter/free";
       return (
-        models.find((id) => (until.get(id) || 0) <= now) ?? "openrouter/free"
+        models.find((id) => id !== exclude && (until.get(id) || 0) <= now) ??
+        (exclude ? null : "openrouter/free")
       );
     },
     // When every named route is cooling down there is no distinct retry.
     attemptPlan(model, retry, now = Date.now()) {
-      const canSwitch =
-        model !== "openrouter/free" ||
-        models.some((id) => (until.get(id) || 0) <= now);
+      const canSwitch = !!this.select(now, model);
       if (!retry || !canSwitch) return [44000];
       return [model === "openrouter/free" ? 44000 : 16000, 28000];
     },
@@ -364,13 +365,29 @@ chat.post(
 
     res.on("close", () => controller.abort());
     let complete = false;
+    let switching = false;
+    let previousModel;
+    const begin = () => {
+      if (!res.headersSent)
+        res.type("application/x-ndjson").set("X-Accel-Buffering", "no");
+    };
+    function failure(status, info) {
+      if (!switching) return res.status(status).json(info);
+      return res.end(JSON.stringify({ status, ...info }) + "\n");
+    }
     try {
       const startedAt = Date.now();
       let plan;
       for (let i = 0; i < 2; i++) {
         if (controller.signal.aborted) return;
-        const releaseAttempt = await quota("coach-global", 40);
         const payload = buildRequest(req.input);
+        if (previousModel) {
+          payload.model = router.select(Date.now(), previousModel);
+          if (!payload.model)
+            throw fail(503, "No free response available right now.");
+        }
+        previousModel = payload.model;
+        const releaseAttempt = await quota("coach-global", 40);
         const attempt = new AbortController();
         const stop = () => attempt.abort();
         controller.signal.addEventListener("abort", stop, { once: true });
@@ -408,9 +425,10 @@ chat.post(
                 };
                 await releaseAttempt().catch(() => {});
               }
-              return res
-                .status(503)
-                .json({ code, error: "OpenRouter declined this request." });
+              return failure(503, {
+                code,
+                error: "OpenRouter declined this request.",
+              });
             }
             const info = status === 429 ? await providerLimit(upstream) : null;
             delay = retryDelay(status, info);
@@ -427,13 +445,13 @@ chat.post(
               i === 0 &&
               plan.length > 1 &&
               delay !== null &&
-              router.select() !== payload.model
+              router.select(Date.now(), payload.model)
             ) {
               // No generated text has been forwarded. Respect provider backoff.
             } else if (info) {
-              if (info.retryAfter)
+              if (!res.headersSent && info.retryAfter)
                 res.set("Retry-After", String(info.retryAfter));
-              return res.status(429).json(info);
+              return failure(429, info);
             } else throw fail(503, "No free response available right now.");
           } else {
             let started = false;
@@ -444,7 +462,8 @@ chat.post(
                 started = true;
                 clearTimeout(timer);
                 timer = setTimeout(stop, 27000);
-                res.type("application/x-ndjson").set("X-Accel-Buffering", "no");
+                begin();
+                switching = false;
               }
               res.write(JSON.stringify({ text }) + "\n");
             }
@@ -462,7 +481,7 @@ chat.post(
             i ||
             plan.length === 1 ||
             res.headersSent ||
-            router.select() === payload.model
+            !router.select(Date.now(), payload.model)
           )
             throw attempt.signal.aborted
               ? fail(504, "Free model timed out.")
@@ -473,13 +492,26 @@ chat.post(
           controller.signal.removeEventListener("abort", stop);
           attempt.abort();
         }
-        // Reserve enough of the 82-second client budget for streaming the reply.
-        if (Date.now() - startedAt + delay > 20000)
+        // Reserve enough of the 120-second client budget for streaming the reply.
+        if (Date.now() - startedAt + delay > 55000)
           throw fail(504, "Free model timed out.");
+        // Opt in via Accept so older clients keep receiving ordinary HTTP errors.
+        if (req.get("accept")?.includes("application/x-ndjson")) {
+          switching = true;
+          begin();
+          res.write(JSON.stringify({ retryMs: delay }) + "\n");
+        }
         await pause(delay, undefined, { signal: controller.signal });
       }
     } catch (err) {
       if (res.destroyed) return;
+      if (switching)
+        return failure(
+          err.publicStatus || 503,
+          err.retryAfter
+            ? { code: "chat_daily", retryAfter: err.retryAfter }
+            : { error: "Free retry failed" },
+        );
       if (res.headersSent) return res.end('{"error":"Incomplete reply"}\n');
       if (controller.signal.aborted) throw fail(504, "Free model timed out.");
       throw err.publicStatus

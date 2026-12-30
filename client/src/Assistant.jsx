@@ -19,7 +19,7 @@ import {
   FileText,
   Target,
   MessagesSquare,
-  Map,
+  Map as MapIcon,
   Trash2,
 } from "lucide-react";
 import {
@@ -32,6 +32,7 @@ import {
   contextFor,
   offlineTip,
   chatHealth,
+  cacheKey,
   deviceReply,
 } from "./assistant.js";
 import { labels } from "./intelligence";
@@ -144,6 +145,22 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     scroll = useRef(),
     pending = useRef(null);
   const device = useRef(null);
+  const replies = useRef(new Map());
+  const [freshReply, forceFresh] = useState(false);
+  const [blockedUntil, block] = useState(0);
+  const [now, tick] = useState(Date.now);
+  const [retryAt, switchAt] = useState(0);
+  const waitSeconds = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
+  useEffect(() => {
+    const end = Math.max(retryAt, blockedUntil);
+    if (!end) return;
+    const timer = setInterval(() => {
+      const time = Date.now();
+      tick(time);
+      if (time >= end) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [retryAt, blockedUntil]);
   const [onDevice, setOnDevice] = useState(false);
   const [health, setHealth] = useState("Checking cloud…");
   const [waiting, setWaiting] = useState(false);
@@ -168,6 +185,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     [edit, change] = useState(""),
     [progress, stream] = useState(null),
     [include, toggle] = useState(true);
+  const entry = draft && !onDevice && replies.current.get(cacheKey(draft));
+  const cached = entry && entry.expires > Date.now() && !freshReply;
   const [headline, setHeadline] = useState(""),
     [previous, remember] = useState(null);
   const [job, setJob] = useState({ company: "", title: data.track });
@@ -292,15 +311,27 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   function prepare(q = question, m = mode) {
     if (!q.trim()) return;
     notify("");
+    forceFresh(false);
     setSkipLocal(false);
-    setDraft({
+    const next = {
       question: clean(q.trim()).slice(0, 2000),
       context: clean(context).slice(0, 5000),
       history,
       retry: true,
       mode: m,
       language,
-    });
+    };
+    // Repeating the last request should not add its own answer as new context.
+    if (
+      include &&
+      last &&
+      !last.local &&
+      previous &&
+      cacheKey({ ...next, history: previous.history }) === cacheKey(previous) &&
+      replies.current.get(cacheKey(previous))?.expires > Date.now()
+    )
+      next.history = previous.history;
+    setDraft(next);
     setPanel("preview");
   }
   function local(message, payload) {
@@ -317,18 +348,35 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
   async function send() {
     if (pending.current) return;
     const payload = draft;
+    if (!onDevice && !cached && Date.now() < blockedUntil) return;
     remember(payload);
     setDraft(null);
     setPanel("chat");
     notify("");
 
+    if (cached && entry.expires <= Date.now()) {
+      forceFresh(true);
+      setDraft(payload);
+      setPanel("preview");
+      return;
+    }
+    if (cached) {
+      add({
+        mode: payload.mode,
+        question: payload.question,
+        answer: entry.answer,
+        local: false,
+        cached: true,
+      });
+      return;
+    }
     const ctl = new AbortController();
     pending.current = ctl;
     setWaiting(false);
     const slow = setTimeout(() => setWaiting(true), 7000);
     const timer = setTimeout(
       () => ctl.abort("timeout"),
-      onDevice ? 300000 : 82000,
+      onDevice ? 300000 : 120000,
     );
     stream({ question: payload.question, answer: "" });
     try {
@@ -353,9 +401,21 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         return;
       }
       if (!navigator.onLine) throw Error("Free cloud chat is offline.");
-      const answer = await ask(payload, ctl.signal, (answer) =>
-        stream({ question: payload.question, answer }),
+      const answer = await ask(
+        payload,
+        ctl.signal,
+        (answer) => {
+          switchAt(0);
+          stream({ question: payload.question, answer });
+        },
+        (delay) => {
+          tick(Date.now());
+          switchAt(Date.now() + delay);
+        },
       );
+      const cache = replies.current;
+      cache.set(cacheKey(payload), { answer, expires: Date.now() + 600000 });
+      if (cache.size > 12) cache.delete(cache.keys().next().value);
       setHealth("Last reply OK");
       add({
         mode: payload.mode,
@@ -364,6 +424,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         local: false,
       });
     } catch (e) {
+      switchAt(0);
+      if (e.retryAfter) {
+        tick(Date.now());
+        block(Date.now() + 1000 * e.retryAfter);
+      }
       if (!ctl.signal.aborted && !onDevice) {
         setHealth(navigator.onLine ? "Cloud unavailable" : "Offline");
         stream({
@@ -373,10 +438,20 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
         const fallback = new AbortController();
         const cancel = () => fallback.abort();
         ctl.signal.addEventListener("abort", cancel, { once: true });
-        const deadline = setTimeout(cancel, 9000);
-        const answer = await deviceReply(payload, fallback.signal).catch(
+        const deadline = setTimeout(cancel, device.current ? 45000 : 9000);
+        let answer = await deviceReply(payload, fallback.signal).catch(
           () => "",
         );
+        // A retained worker means the user already downloaded and ran Qwen in this dialog.
+        if (!answer && device.current && !fallback.signal.aborted) {
+          answer = await generateLocal(
+            device,
+            payload,
+            tasks[payload.mode][1],
+            fallback.signal,
+            (status) => stream({ question: payload.question, answer: status }),
+          ).catch(() => "");
+        }
         clearTimeout(deadline);
         ctl.signal.removeEventListener("abort", cancel);
         if (answer && !ctl.signal.aborted && !fallback.signal.aborted) {
@@ -402,6 +477,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
           payload,
         );
     } finally {
+      switchAt(0);
       clearTimeout(slow);
       pending.current = null;
       clearTimeout(timer);
@@ -457,6 +533,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
     type("");
     attach("");
     notify("");
+    replies.current.clear();
     remember(null);
     choose("coach");
     setPanel("chat");
@@ -574,6 +651,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                           ...chats.filter((x, k) => k !== i && x.length),
                         ],
                       });
+                      replies.current.clear();
                       remember(null);
                       type("");
                       attach("");
@@ -612,8 +690,11 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   <Icon
                     name="Delete conversation"
                     onClick={() => {
-                      if (confirm("Delete this conversation?"))
+                      if (confirm("Delete this conversation?")) {
+                        replies.current.clear();
+                        remember(null);
                         patch({ chats: chats.filter((_, k) => i !== k) });
+                      }
                     }}
                   >
                     <Trash2 />
@@ -731,7 +812,8 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   OpenRouter and a free model provider will process the text
                   below. Check for personal details. Automatic removal can miss
                   names and addresses. If cloud chat fails, a compatible
-                  installed browser model may answer locally in English.
+                  installed browser model or a previously loaded Qwen model may
+                  answer locally.
                 </p>
                 <label className="check">
                   <input
@@ -741,10 +823,21 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                       setDraft({ ...draft, retry: e.target.checked })
                     }
                   />
-                  Allow one retry with another free provider through OpenRouter
-                  if no answer starts.
+                  Allow one retry on a different free OpenRouter route if no
+                  answer starts.
                 </label>
               </>
+            )}
+            {entry && entry.expires > Date.now() && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={freshReply}
+                  onChange={(e) => forceFresh(e.target.checked)}
+                />
+                Request a fresh answer instead of using the matching reply from
+                this chat
+              </label>
             )}
             <small>
               {tasks[draft.mode][0]} · {draft.language}
@@ -804,10 +897,20 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
             </button>
             <button
               className="primary"
-              disabled={!draft.question.trim()}
+              disabled={
+                !draft.question.trim() ||
+                (!cached && !onDevice && waitSeconds > 0)
+              }
               onClick={send}
             >
-              {onDevice ? "Run on device" : "Send to OpenRouter"} <ArrowUp />
+              {onDevice
+                ? "Run on device"
+                : cached
+                  ? "Reuse cached answer"
+                  : waitSeconds
+                    ? "Retry in " + waitSeconds + "s"
+                    : "Send to OpenRouter"}{" "}
+              <ArrowUp />
             </button>
           </div>
         </>
@@ -824,7 +927,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                     ["review", Target],
                     ["resume", FileText],
                     ["interview", MessagesSquare],
-                    ["roadmap", Map],
+                    ["roadmap", MapIcon],
                   ].map(([id, Logo]) => (
                     <button key={id} onClick={() => select(id)}>
                       <Logo />
@@ -838,11 +941,13 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
               <article key={i}>
                 <div className="aiMine">{t.question}</div>
                 <small>
-                  {t.device
-                    ? "On-device AI"
-                    : t.local
-                      ? "Local guidance"
-                      : "CareerLens AI"}{" "}
+                  {t.cached
+                    ? "Cached answer"
+                    : t.device
+                      ? "On-device AI"
+                      : t.local
+                        ? "Local guidance"
+                        : "CareerLens AI"}{" "}
                   · {tasks[t.mode][0]}
                 </small>
                 <Formatted text={t.answer} />
@@ -879,6 +984,7 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                     <Icon
                       name="Regenerate reply"
                       onClick={() => {
+                        forceFresh(true);
                         if (
                           previous?.question === t.question &&
                           previous.mode === t.mode
@@ -956,14 +1062,25 @@ export default function Assistant({ data, patch, go, source, view, onClose }) {
                   Download study plan
                 </button>
               )}
+            {!progress && waitSeconds > 0 && !onDevice && (
+              <div className="aiNote">
+                Cloud retry in {waitSeconds}s · Local tips remain available.
+              </div>
+            )}
             {progress && (
               <>
                 <div className="aiMine">{progress.question}</div>
                 <div role="status">
-                  {progress.answer ||
-                    (waiting
-                      ? "Still waiting for free AI. You can stop and edit your question."
-                      : "Waiting for a free model…")}
+                  {retryAt
+                    ? retryAt > now
+                      ? "Switching free routes in " +
+                        Math.ceil((retryAt - now) / 1000) +
+                        "s"
+                      : "Trying another free route…"
+                    : progress.answer ||
+                      (waiting
+                        ? "Still waiting for free AI. You can stop and edit your question."
+                        : "Waiting for a free model…")}
                 </div>
               </>
             )}

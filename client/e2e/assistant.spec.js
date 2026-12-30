@@ -263,6 +263,13 @@ test("explicit device mode keeps the reviewed text out of cloud chat", async ({
   await expect(p.getByText(/Local project advice/)).toBeVisible();
   await p.getByLabel(/Use on-device AI/).uncheck();
   await expect(p.getByText(/Local project advice/)).toHaveCount(0);
+  await p.context().setOffline(true);
+  await click(p, "Send to OpenRouter");
+  await expect(p.locator(".assistant article").last()).toContainText(
+    "Please expand",
+  );
+  await expect(p.getByText("Local project advice.")).toHaveCount(2);
+  expect(calls).toBe(0);
 });
 
 test("unverified claims need review before applying a draft", async ({
@@ -361,4 +368,50 @@ test("daily cap tells visitors when free chat resets", async ({ page: p }) => {
   await expect(
     p.getByText(/Free daily chat allowance reached.*Try after/),
   ).toBeVisible();
+});
+
+test("chat reuses an exact answer, separates references and respects retry cooldown", async ({
+  page: p,
+}) => {
+  let calls = 0;
+  await p.route("**/api/chat", (route) => {
+    calls++;
+    if (calls === 1)
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body:
+          [
+            { retryMs: 1000 },
+            { text: "Practice one React project." },
+            { done: true },
+          ]
+            .map((x) => JSON.stringify(x))
+            .join("\n") + "\n",
+      });
+    return route.fulfill({
+      status: 429,
+      json: { code: "provider_busy", retryAfter: 4 },
+    });
+  });
+  await p.goto("/");
+  await click(p, "Ask AI");
+  async function prepare() {
+    await p.getByLabel("Ask CareerLens").fill("How should I practice?");
+    await click(p, "Review message");
+  }
+  await prepare();
+  await click(p, "Send to OpenRouter");
+  await expect(p.getByText("Practice one React project.")).toBeVisible();
+  await prepare();
+  await click(p, "Reuse cached answer");
+  await expect(p.getByText(/Cached answer/)).toBeVisible();
+  expect(calls).toBe(1);
+  await prepare();
+  await p.getByLabel("Reference text (optional)").fill("Focus on CSS.");
+  await click(p, "Send to OpenRouter");
+  await expect(p.getByText(/Cloud retry in/)).toBeVisible();
+  await prepare();
+  await expect(p.getByRole("button", { name: /Retry in/ })).toBeDisabled();
+  await expect(button(p, "Send to OpenRouter")).toBeEnabled();
+  expect(calls).toBe(2);
 });
